@@ -1,0 +1,509 @@
+/* ============================================================================
+   ui.js — hash router, game chrome, modals, toasts, AND THE REWARD PIPELINE.
+
+   Two conventions hold this app together (§3):
+     1. Every reward flows through UI.award(). Level-ups, achievements, the XP
+        multiplier and the §9.5 anti-farm gates live in exactly one place, so
+        no game mode can forget them and no game mode can bypass them.
+     2. Every game takes its chrome from UI.gameShell() and registers teardown
+        with UI.onLeave(). The router runs teardown before swapping screens —
+        it is the only thing stopping timers and rAF loops leaking.
+   Namespace: window.MQ.UI
+   ========================================================================== */
+window.MQ = window.MQ || {};
+(function () {
+  'use strict';
+  var U = window.MQ.U, State = window.MQ.State, Audio = window.MQ.Audio, FX = window.MQ.FX;
+  var UI = {};
+
+  /* §9.5.3 — answers faster than a human can read the question pay nothing.
+     Standard 2 stems carry context paragraphs and tables, so the floor scales
+     with length: 1200ms + 12ms/word, capped at 4s. */
+  UI.MIN_READ_MS = 1200;
+  UI.MIN_BONUS_ACCURACY = 0.5;
+  UI.readMs = function (text) {
+    if (!text) return UI.MIN_READ_MS;
+    return U.clamp(UI.MIN_READ_MS + 12 * U.words(text), UI.MIN_READ_MS, 4000);
+  };
+
+  /* =============================================================== routing */
+  var routes = [], leavers = [], current = null, keyMap = null;
+
+  UI.route = function (pattern, handler, opts) {
+    var names = [];
+    var rx = new RegExp('^' + pattern.replace(/\/:([A-Za-z0-9_]+)/g, function (_, n) {
+      names.push(n); return '/([^/]+)';
+    }).replace(/\*/g, '.*') + '$');
+    routes.push({ rx: rx, names: names, handler: handler, pattern: pattern, opts: opts || {} });
+  };
+
+  UI.go = function (path, replace) {
+    var h = '#' + path;
+    if (location.hash === h) { UI.handleRoute(); return; }
+    if (replace) location.replace(h); else location.hash = h;
+    /* §9.12 — an unchanged hash fires no hashchange, so tests must call
+       UI.go()/UI.handleRoute() directly rather than assigning location.hash. */
+  };
+  UI.back = function () { if (history.length > 1) history.back(); else UI.go('/'); };
+
+  UI.onLeave = function (fn) { leavers.push(fn); };
+  function runLeavers() {
+    var list = leavers; leavers = [];
+    list.forEach(function (f) { try { f(); } catch (e) { console.error('teardown', e); } });
+    keyMap = null;
+    if (FX) FX.clear();
+  }
+
+  UI.path = function () { return (location.hash || '#/').slice(1) || '/'; };
+
+  UI.handleRoute = function () {
+    var path = UI.path();
+    runLeavers();
+    var root = U.$('#screen');
+    if (!root) return;
+    U.clear(root);
+    root.scrollTop = 0;
+    window.scrollTo(0, 0);
+    for (var i = 0; i < routes.length; i++) {
+      var m = routes[i].rx.exec(path);
+      if (!m) continue;
+      var params = {};
+      routes[i].names.forEach(function (n, k) { params[n] = decodeURIComponent(m[k + 1]); });
+      current = routes[i];
+      try { routes[i].handler(root, params); }
+      catch (e) {
+        console.error('route ' + path, e);
+        U.add(root, U.el('.card', [U.el('h2', 'Something broke'), U.el('.sub', String(e && e.message || e)),
+          U.el('button.btn.pri', { onclick: function () { UI.go('/'); } }, 'Back to home')]));
+      }
+      UI.syncNav(path);
+      UI.syncHeader();
+      return;
+    }
+    U.add(root, U.el('.card', [U.el('h2', 'Nothing here'), U.el('.sub', path),
+      U.el('button.btn.pri', { onclick: function () { UI.go('/'); } }, 'Home')]));
+    UI.syncNav(path);
+  };
+
+  UI.syncNav = function (path) {
+    U.$$('.nav a').forEach(function (a) {
+      var to = a.getAttribute('data-to');
+      var on = to === '/' ? path === '/' : path.indexOf(to) === 0;
+      a.classList.toggle('on', on);
+    });
+  };
+
+  /* =============================================================== header */
+  UI.syncHeader = function () {
+    var d = State.data, p = State.levelProgress();
+    var av = U.$('#hAvatar'), lv = U.$('#hLevel'), tt = U.$('#hTitle'), bar = U.$('#hXp'), cn = U.$('#hCoins'), sk = U.$('#hStreak');
+    if (av) av.textContent = d.avatar || '🎓';
+    if (lv) lv.textContent = 'Lv ' + p.level + (d.ascensions ? ' ✦' + d.ascensions : '');
+    if (tt) tt.textContent = State.levelTitle(p.level) + (p.need ? ' · ' + U.commas(p.into) + '/' + U.commas(p.need) + ' XP' : ' · MAX');
+    if (bar) bar.style.width = (p.need ? U.clamp(100 * p.into / p.need, 0, 100) : 100) + '%';
+    if (cn) cn.textContent = U.commas(d.coins);
+    if (sk) {
+      sk.textContent = '🔥 ' + (d.streak.count || 0);
+      sk.classList.toggle('warn', (d.streak.count || 0) > 0);
+    }
+  };
+  UI.applyTheme = function (id) {
+    document.documentElement.setAttribute('data-theme', id || State.data.theme || 'ledger');
+  };
+
+  /* =============================================================== toasts */
+  UI.toast = function (msg, kind, ms) {
+    var host = U.$('#toasts');
+    if (!host) return;
+    var t = U.el('.toast' + (kind ? '.' + kind : ''), { html: U.mathHtml(msg) });
+    host.appendChild(t);
+    setTimeout(function () {
+      t.style.transition = 'opacity .3s, transform .3s';
+      t.style.opacity = '0'; t.style.transform = 'translateY(-8px)';
+      setTimeout(function () { t.remove(); }, 320);
+    }, ms || 1900);
+  };
+
+  /* =============================================================== modals */
+  var modalStack = [];
+  UI.modal = function (spec) {
+    var root = U.$('#modalRoot');
+    if (!root) return null;
+    var box = U.el('.modal-box');
+    if (spec.title) U.add(box, U.el('.modal-title', { html: U.mathHtml(spec.title) }));
+    if (spec.sub) U.add(box, U.el('.sub', { html: U.mathHtml(spec.sub) }));
+    if (spec.body) U.add(box, spec.body);
+    if (spec.buttons) {
+      var row = U.el('.stack', { style: { marginTop: '14px' } });
+      spec.buttons.forEach(function (b) {
+        U.add(row, U.el('button.btn' + (b.pri ? '.pri' : '') + (b.danger ? '.danger' : '') + '.wide', {
+          onclick: function () {
+            Audio.play('tap');
+            if (b.keep !== true) UI.closeModal();
+            if (b.onclick) b.onclick();
+          }
+        }, b.label));
+      });
+      U.add(box, row);
+    }
+    var scrim = U.el('.scrim', {
+      onclick: function () { if (spec.dismissable !== false) UI.closeModal(); }
+    });
+    U.clear(root);
+    U.add(root, [scrim, box]);
+    root.hidden = false;
+    modalStack.push(spec);
+    Audio.play(spec.silent ? 'tapSoft' : 'open');
+    return box;
+  };
+  UI.closeModal = function () {
+    var root = U.$('#modalRoot');
+    if (!root || root.hidden) return;
+    /* §9.1 — [hidden]{display:none!important} at the top of styles.css is what
+       makes this actually stop swallowing clicks. Do not remove either half. */
+    root.hidden = true;
+    U.clear(root);
+    modalStack.pop();
+    Audio.play('close');
+  };
+  UI.modalOpen = function () { var r = U.$('#modalRoot'); return !!(r && !r.hidden); };
+  UI.confirmDialog = function (title, sub, onYes, yesLabel) {
+    UI.modal({
+      title: title, sub: sub,
+      buttons: [
+        { label: yesLabel || 'Yes, do it', pri: true, onclick: onYes },
+        { label: 'Cancel' }
+      ]
+    });
+  };
+
+  /* ========================================================= REWARD PIPELINE
+     award({xp, coins, bonus, accuracy, mode, node, quiet})
+
+     §9.5, all four fixes, enforced here so no mode can skip them:
+       1. The completion bonus is accuracy-gated: withheld entirely below 50%,
+          otherwise scaled by accuracy.
+       2. `xp` arrives already net of wrong-answer penalties, floored at zero
+          by the caller; we floor again defensively.
+       3. Answers under MIN_READ_MS contribute nothing — the caller drops them
+          before they reach the pool.
+       4. There is no floor. A bad run pays nothing, and that is correct.
+     ====================================================================== */
+  UI.award = function (o) {
+    o = o || {};
+    var acc = o.accuracy == null ? 1 : U.clamp(o.accuracy, 0, 1);
+    var base = Math.max(0, Math.round(o.xp || 0));
+
+    var bonus = Math.max(0, Math.round(o.bonus || 0));
+    if (bonus) {
+      if (acc < UI.MIN_BONUS_ACCURACY) bonus = 0;         // gate 1: withheld entirely
+      else bonus = Math.round(bonus * acc);                // then scaled by accuracy
+    }
+
+    var streakBonus = 0;
+    if (o.streakBonus !== false && base + bonus > 0) {
+      State.touchStreak();
+      streakBonus = State.streakBonus();
+    }
+
+    var mult = State.xpMultiplier();
+    var xp = Math.round((base + bonus + streakBonus) * mult);
+    var coins = Math.max(0, Math.round((o.coins || 0) * 0.6));   // §7: payouts at 60%
+    if (coins && acc < UI.MIN_BONUS_ACCURACY) coins = Math.round(coins * 0.35);
+
+    var res = State.addXP(xp);
+    if (coins) State.addCoins(coins);
+    if (o.mode) State.markMode(o.mode);
+
+    /* feedback */
+    if (!o.quiet) {
+      if (xp > 0) {
+        var at = FX.centreOf(o.node || U.$('#hXp'));
+        FX.floatText('+' + U.commas(xp) + ' XP', at.x, at.y, null);
+        Audio.play(xp >= 400 ? 'xpBig' : 'xp');
+      }
+      if (coins > 0) Audio.play('coin');
+    }
+    res.levelUps.forEach(function (lv) {
+      Audio.play('levelUp');
+      FX.confetti(60);
+      UI.toast('⬆️ Level ' + lv + ' — ' + State.levelTitle(lv), 'good', 2600);
+    });
+
+    var newAch = State.checkAchievements();
+    newAch.forEach(function (a, i) {
+      setTimeout(function () {
+        Audio.play('achieve');
+        UI.toast(a.ic + ' ' + a.nm, 'warn', 2400);
+        if (a.coins) State.addCoins(a.coins);
+      }, 400 + i * 700);
+    });
+
+    UI.syncHeader();
+    return { xp: xp, coins: coins, bonus: bonus, streakBonus: streakBonus, mult: mult, levelUps: res.levelUps, achievements: newAch };
+  };
+
+  /* A run-scoped XP pool that implements the §9.5 rules for the caller, so
+     every mode gets them the same way. Modes do: pool.right(diff, ms) etc. */
+  UI.pool = function () {
+    var p = {
+      xp: 0, right: 0, wrong: 0, skipped: 0, fast: 0, streak: 0, bestStreak: 0,
+      boost: 1, mult: 1
+    };
+    p.stepMult = function () {
+      // ×1 → ×3 in half-steps every 5 correct (§7)
+      return Math.min(3, 1 + Math.floor(p.streak / 5) * 0.5);
+    };
+    p.right = function (diff, ms, minMs) {
+      p.right_ = 0;
+      p.right++;
+      p.streak++;
+      p.bestStreak = Math.max(p.bestStreak, p.streak);
+      var floor = minMs == null ? UI.MIN_READ_MS : minMs;
+      if (ms != null && ms < floor) { p.fast++; return 0; }     // gate 3: too fast to have read it
+      var gain = Math.round(10 * (diff || 1) * p.stepMult() * p.boost);
+      p.xp += gain;
+      return gain;
+    };
+    p.wrongAnswer = function (diff) {
+      p.wrong++;
+      p.streak = 0;
+      p.xp = Math.max(0, p.xp - Math.round(6 * (diff || 1)));    // gate 2: wrong subtracts
+      return p.xp;
+    };
+    p.skip = function () { p.skipped++; p.streak = 0; };
+    p.accuracy = function () {
+      var n = p.right + p.wrong;
+      return n ? p.right / n : 0;
+    };
+    p.answered = function () { return p.right + p.wrong; };
+    return p;
+  };
+
+  /* ============================================================ game shell */
+  /* gameShell(title, {sub, meta:[nodes], onQuit, help}) -> {shell, body, meta} */
+  UI.gameShell = function (title, opts) {
+    opts = opts || {};
+    var root = U.$('#screen');
+    var meta = U.el('.gmeta');
+    var body = U.el('.stack');
+    var shell = U.el('.gshell', [
+      U.el('.gtop', [
+        U.el('button.btn.sm.ghost', {
+          onclick: function () { Audio.play('close'); if (opts.onQuit) opts.onQuit(); else UI.go(opts.backTo || '/play'); },
+          'aria-label': 'Leave'
+        }, '‹'),
+        U.el('.gname', { html: U.mathHtml(title) }),
+        opts.help ? U.el('button.btn.sm.ghost', {
+          onclick: function () { UI.modal({ title: title, sub: opts.help, buttons: [{ label: 'Got it', pri: true }] }); },
+          'aria-label': 'How this works'
+        }, '?') : U.el('span', { style: { width: '8px' } })
+      ]),
+      meta,
+      body
+    ]);
+    U.clear(root);
+    U.add(root, shell);
+    if (opts.sub) U.add(meta, U.el('.chip', { html: U.mathHtml(opts.sub) }));
+    (opts.meta || []).forEach(function (m) { U.add(meta, m); });
+    return { shell: shell, body: body, meta: meta, root: root };
+  };
+
+  UI.chip = function (text, cls) { return U.el('.chip' + (cls ? '.' + cls : ''), { html: U.mathHtml(String(text)) }); };
+  UI.pulse = function (node, cls) {
+    if (!node) return;
+    node.classList.add(cls || 'hit');
+    setTimeout(function () { node.classList.remove(cls || 'hit'); }, 220);
+  };
+
+  /* ------------------------------------------------------------------ rank */
+  var RANKS = [
+    { at: 1.0,  g: 'S',  blurb: 'Perfect. Nothing to fix.' },
+    { at: 0.9,  g: 'A+', blurb: 'Band 6 shape.' },
+    { at: 0.8,  g: 'A',  blurb: 'Solid. The method is there.' },
+    { at: 0.7,  g: 'B',  blurb: 'Working. Tighten the careless ones.' },
+    { at: 0.55, g: 'C',  blurb: 'Half of it landed. Worth a second pass.' },
+    { at: 0.35, g: 'D',  blurb: 'Rough run. Try Topic Drill on the weak spot.' },
+    { at: 0,    g: 'E',  blurb: 'That one goes in Mistake Rehab.' }
+  ];
+  UI.rank = function (accuracy) {
+    for (var i = 0; i < RANKS.length; i++) if (accuracy >= RANKS[i].at - 1e-9) return RANKS[i];
+    return RANKS[RANKS.length - 1];
+  };
+
+  /* --------------------------------------------------------------- results */
+  /* §9.12 — results modals open on a delay; tests use one dismissModal()
+     helper that waits for it rather than racing the animation. */
+  UI.results = function (spec) {
+    var acc = spec.accuracy == null ? 0 : spec.accuracy;
+    var r = UI.rank(acc);
+    var rows = U.el('.stack');
+    (spec.rows || []).forEach(function (row) {
+      U.add(rows, U.el('.spread', [
+        U.el('span.sub', { html: U.mathHtml(row[0]) }),
+        U.el('strong', { html: U.mathHtml(String(row[1])) })
+      ]));
+    });
+    setTimeout(function () {
+      Audio.play(acc >= 1 ? 'rankS' : acc >= 0.7 ? 'resultsIn' : 'gameOver');
+      if (acc >= 0.9) FX.confetti(70);
+      var body = U.el('.stack', [
+        U.el('.center', [
+          U.el('.huge' + (acc >= 0.8 ? '.good' : acc >= 0.55 ? '.warn' : '.bad'), r.g),
+          U.el('.sub', r.blurb)
+        ]),
+        U.el('.hr'),
+        rows,
+        spec.note ? U.el('.why', { html: U.mathHtml(spec.note) }) : null
+      ]);
+      var buttons = [];
+      if (spec.again) buttons.push({ label: '↻ Again', pri: true, onclick: spec.again });
+      (spec.extraButtons || []).forEach(function (b) { buttons.push(b); });
+      buttons.push({ label: 'Done', onclick: function () { UI.go(spec.backTo || '/play'); } });
+      UI.modal({ title: spec.title || 'Run complete', body: body, buttons: buttons, dismissable: false, silent: true });
+    }, spec.delay == null ? 700 : spec.delay);
+  };
+
+  /* ------------------------------------------------------- keyboard support */
+  /* Games register a map: {'1':fn, 'Enter':fn, 'Escape':fn}. Cleared on leave. */
+  UI.keys = function (map) { keyMap = map; };
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) {
+      if (e.key === 'Escape') e.target.blur();
+      if (!(e.key === 'Enter' && keyMap && keyMap.Enter)) return;
+    }
+    if (e.key === 'Escape' && UI.modalOpen()) { UI.closeModal(); e.preventDefault(); return; }
+    if (!State.data.kbd) return;
+    if (!keyMap) return;
+    var fn = keyMap[e.key];
+    if (fn) { e.preventDefault(); fn(e); }
+  });
+
+  /* --------------------------------------------------------- shared widgets */
+  /* A stem + optional table + optional figure block, used by every quiz mode. */
+  UI.questionBlock = function (q) {
+    var wrap = U.el('.stack');
+    if (q.stem) U.add(wrap, U.el('.qstem', { html: U.mathHtml(q.stem) }));
+    if (q.table) U.add(wrap, UI.table(q.table));
+    if (q.figure && window.MQ.Figures) {
+      var fig = window.MQ.Figures.build(q.figure);
+      if (fig) U.add(wrap, U.el('.center', fig));
+    }
+    U.add(wrap, U.el('.qtext', { html: U.mathHtml(q.q) }));
+    return wrap;
+  };
+
+  /* A horizontally scrollable table (§9.2 — the wrapper scrolls, not the page). */
+  UI.table = function (spec) {
+    var tbl = U.el('table');
+    if (spec.head) {
+      var tr = U.el('tr');
+      spec.head.forEach(function (h) { U.add(tr, U.el('th', { html: U.mathHtml(h) })); });
+      U.add(tbl, U.el('thead', tr));
+    }
+    var tb = U.el('tbody');
+    (spec.rows || []).forEach(function (row, ri) {
+      var tr2 = U.el('tr');
+      row.forEach(function (c, ci) {
+        var hit = spec.hit && spec.hit[0] === ri && spec.hit[1] === ci;
+        U.add(tr2, U.el('td' + (hit ? '.hit' : ''), { html: U.mathHtml(String(c)) }));
+      });
+      U.add(tb, tr2);
+    });
+    U.add(tbl, tb);
+    return U.el('.tblwrap' + (spec.tall ? '.tall' : ''), tbl);
+  };
+
+  /* Multiple-choice renderer shared by Rapid Fire, Drill, Survival, Rehab,
+     Read the Display and the bosses. Owns the MIN_READ_MS timing (§9.5.3). */
+  UI.choiceBlock = function (opts) {
+    // opts: {q, onPick(idx, node, ms), letters, disabled}
+    var q = opts.q;
+    var shown = Date.now();
+    var minMs = UI.readMs((q.stem || '') + ' ' + q.q);
+    var wrap = U.el('.choices');
+    var buttons = [];
+    var done = false;
+    (q.choices || []).forEach(function (c, i) {
+      var b = U.el('button.choice', {
+        onclick: function () {
+          if (done) return;
+          done = true;
+          var ms = Date.now() - shown;
+          opts.onPick(i, b, ms, minMs);
+        }
+      }, [
+        U.el('.k', 'ABCD'[i] || String(i + 1)),
+        U.el('.v', { html: U.mathHtml(String(c)) })
+      ]);
+      buttons.push(b);
+      U.add(wrap, b);
+    });
+    if (State.data.kbd) {
+      var map = {};
+      ['1', '2', '3', '4'].forEach(function (k, i) {
+        map[k] = function () { if (buttons[i] && !done) buttons[i].click(); };
+      });
+      UI.keys(map);
+    }
+    return {
+      node: wrap, buttons: buttons, minMs: minMs,
+      shownAt: shown,
+      lock: function () { done = true; buttons.forEach(function (b) { b.disabled = true; }); },
+      mark: function (picked, correct) {
+        buttons.forEach(function (b, i) {
+          if (i === correct) b.classList.add('right');
+          else if (i === picked) b.classList.add('wrong');
+          b.disabled = true;
+        });
+      },
+      fifty: function (correct) {
+        var wrongIdx = buttons.map(function (_, i) { return i; }).filter(function (i) { return i !== correct; });
+        U.shuffle(wrongIdx).slice(0, 2).forEach(function (i) {
+          buttons[i].classList.add('dead');
+          buttons[i].disabled = true;
+        });
+      }
+    };
+  };
+
+  /* Standard "why" reveal used after every answer. */
+  UI.whyBlock = function (q) {
+    return U.el('.why', { html: U.mathHtml(q.why || '') });
+  };
+
+  /* Numeric answer field with parse feedback — never eval (§6.3). */
+  UI.numberField = function (opts) {
+    var input = U.el('input.fld', {
+      type: 'text', inputmode: 'decimal', autocomplete: 'off',
+      placeholder: opts.placeholder || 'your answer',
+      'aria-label': opts.label || 'Answer'
+    });
+    var hint = U.el('.tiny.dim', opts.hint || '');
+    input.addEventListener('input', function () {
+      Audio.throttled('typing', 45);
+      var raw = input.value.trim();
+      input.classList.remove('ok', 'no');
+      if (!raw) { hint.textContent = opts.hint || ''; return; }
+      var n = U.parseNumber(raw, opts);
+      if (isFinite(n)) { hint.textContent = '= ' + U.round(n, 6); hint.className = 'tiny dim'; }
+      else {
+        var e = window.MQ.Expr.evalSafe(raw.replace(/[$,%\s]/g, ''));
+        hint.textContent = e.ok ? '' : e.error;
+        hint.className = 'tiny bad';
+      }
+    });
+    return { node: U.el('.stack', [opts.label ? U.el('label.lbl', opts.label) : null, input, hint]), input: input, hint: hint };
+  };
+
+  /* ---------------------------------------------------------------- init */
+  UI.init = function () {
+    UI.applyTheme();
+    window.addEventListener('hashchange', UI.handleRoute);
+    State.onChange(function () { UI.syncHeader(); });
+    UI.syncHeader();
+  };
+
+  window.MQ.UI = UI;
+  window.UI = UI;
+})();

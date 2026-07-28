@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en-AU" data-theme="ledger">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="description" content="NumberCrunch — a game-based study app for HSC Mathematics Standard 2. Works offline, no account, no signal needed.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NumberCrunch">
+<title>NumberCrunch — HSC Maths Standard 2</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<canvas id="fxLayer" aria-hidden="true"></canvas>
+
+<div class="app">
+  <header class="hdr">
+    <div class="avatar" id="hAvatar" aria-hidden="true">🎓</div>
+    <div class="who">
+      <div class="row nowrap">
+        <span class="lvl" id="hLevel">Lv 1</span>
+        <span class="ttl grow" id="hTitle">Enrolled</span>
+      </div>
+      <div class="xpbar"><i id="hXp" style="width:0%"></i></div>
+    </div>
+    <div class="purse">
+      <span class="chip warn" id="hStreak" title="Day streak">🔥 0</span>
+      <span class="chip" title="Credits">💵&nbsp;<span id="hCoins">0</span></span>
+    </div>
+  </header>
+
+  <main id="screen" role="main"></main>
+</div>
+
+<nav class="nav" aria-label="Main">
+  <a href="#/" data-to="/"><i>🏠</i>Home</a>
+  <a href="#/play" data-to="/play"><i>🎮</i>Play</a>
+  <a href="#/study" data-to="/study"><i>🃏</i>Study</a>
+  <a href="#/progress" data-to="/progress"><i>📈</i>Progress</a>
+  <a href="#/shop" data-to="/shop"><i>🛒</i>Shop</a>
+</nav>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="modal-root" id="modalRoot" hidden role="dialog" aria-modal="true"></div>
+
+<noscript><p style="padding:20px">NumberCrunch needs JavaScript. It runs entirely in your browser — nothing is sent anywhere.</p></noscript>
+
+<!-- =========================================================================
+     Script order IS the dependency graph. Classic tags on purpose: ES modules
+     are blocked by CORS on file://, and double-clicking index.html must work.
+     Keep PRECACHE in sw.js in sync with this list (validate.js enforces it).
+     ====================================================================== -->
+
+<!-- core, layer 1: no dependencies beyond the DOM -->
+<script src="js/core/util.js"></script>
+<script src="js/core/expr.js"></script>
+<script src="js/core/units.js"></script>
+<script src="js/core/draw.js"></script>
+<script src="js/core/audio.js"></script>
+<script src="js/core/fx.js"></script>
+
+<!-- content banks: pure data, no logic -->
+<script src="js/data/topics.js"></script>
+<script src="js/data/q-a1.js"></script>
+<script src="js/data/q-a2.js"></script>
+<script src="js/data/q-m1.js"></script>
+<script src="js/data/q-m2.js"></script>
+<script src="js/data/q-f1.js"></script>
+<script src="js/data/q-s1.js"></script>
+<script src="js/data/q-s2.js"></script>
+<script src="js/data/q-a4.js"></script>
+<script src="js/data/q-m6.js"></script>
+<script src="js/data/q-m7.js"></script>
+<script src="js/data/q-f4.js"></script>
+<script src="js/data/q-f5.js"></script>
+<script src="js/data/q-s4.js"></script>
+<script src="js/data/q-s5.js"></script>
+<script src="js/data/q-n1.js"></script>
+<script src="js/data/q-n2.js"></script>
+<script src="js/data/flashcards.js"></script>
+<script src="js/data/annuity.js"></script>
+<script src="js/data/reference.js"></script>
+<script src="js/data/achievements.js"></script>
+<script src="js/data/shop.js"></script>
+<script src="js/data/networks.js"></script>
+<script src="js/data/pairs.js"></script>
+<script src="js/data/bosses.js"></script>
+
+<!-- core, layer 2: depends on util + data -->
+<script src="js/core/state.js"></script>
+<script src="js/core/bank.js"></script>
+<script src="js/core/money.js"></script>
+<script src="js/core/net.js"></script>
+<script src="js/core/figures.js"></script>
+<script src="js/core/calc.js"></script>
+<script src="js/core/ui.js"></script>
+<script src="js/core/arcade.js"></script>
+
+<!-- game modes: one file each -->
+<script src="js/games/rapid.js"></script>
+<script src="js/games/drill.js"></script>
+<script src="js/games/survival.js"></script>
+<script src="js/games/rehab.js"></script>
+<script src="js/games/pairs.js"></script>
+<script src="js/games/display.js"></script>
+<script src="js/games/crunch.js"></script>
+<script src="js/games/chain.js"></script>
+<script src="js/games/panic.js"></script>
+<script src="js/games/trek.js"></script>
+<script src="js/games/loanlab.js"></script>
+<script src="js/games/bearings.js"></script>
+<script src="js/games/critpath.js"></script>
+<script src="js/games/boss.js"></script>
+<script src="js/games/arcade-crush.js"></script>
+<script src="js/games/arcade-runner.js"></script>
+<script src="js/games/arcade-tower.js"></script>
+
+<!-- screens: one file each -->
+<script src="js/screens/home.js"></script>
+<script src="js/screens/play.js"></script>
+<script src="js/screens/study.js"></script>
+<script src="js/screens/progress.js"></script>
+<script src="js/screens/shop.js"></script>
+<script src="js/screens/reference.js"></script>
+<script src="js/screens/settings.js"></script>
+<script src="js/screens/extras.js"></script>
+
+<!-- bootstrap -->
+<script src="js/app.js"></script>
+</body>
+</html>
