@@ -203,7 +203,7 @@ window.MQ.Games = window.MQ.Games || {};
       }
       State.recordAnswer(currentQ.id, right, currentQ.mod, ms);
       State.noteStreak(pool.bestStreak);
-      scoreChip.textContent = String(pool.right);
+      scoreChip.textContent = String(pool.correct);
       multChip.textContent = '×' + pool.stepMult();
       if (livesChip) livesChip.textContent = '❤️'.repeat(Math.max(0, opts.lives - wrongCount)) || '💀';
 
@@ -228,7 +228,7 @@ window.MQ.Games = window.MQ.Games || {};
       if (tick) clearInterval(tick);
       if (perTick) clearInterval(perTick);
       var acc = pool.accuracy();
-      var perfect = pool.right > 0 && pool.wrong === 0 && pool.answered() >= (opts.limit || 5);
+      var perfect = pool.correct > 0 && pool.wrong === 0 && pool.answered() >= (opts.limit || 5);
       if (perfect) State.bump('perfect');
       var secs = Math.round((Date.now() - startedAt) / 1000);
       State.bump('playSecs', secs);
@@ -236,18 +236,18 @@ window.MQ.Games = window.MQ.Games || {};
       var res = UI.award({
         xp: pool.xp,
         bonus: opts.bonus == null ? 60 : opts.bonus,
-        coins: opts.coins == null ? Math.round(pool.right * 6) : opts.coins,
+        coins: opts.coins == null ? Math.round(pool.correct * 6) : opts.coins,
         accuracy: acc,
         mode: opts.mode,
         node: scoreChip
       });
-      var best = State.recordScore(opts.mode, pool.right);
-      if (best && pool.right > 0) { Audio.play('newBest'); UI.toast('🏅 New best: ' + pool.right, 'good'); }
-      if (opts.daily !== false) State.progressDaily(opts.mode, pool.right);
+      var best = State.recordScore(opts.mode, pool.correct);
+      if (best && pool.correct > 0) { Audio.play('newBest'); UI.toast('🏅 New best: ' + pool.correct, 'good'); }
+      if (opts.daily !== false) State.progressDaily(opts.mode, pool.correct);
 
       var rows = [
-        ['Correct', pool.right + ' / ' + pool.answered()],
-        ['Accuracy', U.pct(pool.right, Math.max(1, pool.answered()))],
+        ['Correct', pool.correct + ' / ' + pool.answered()],
+        ['Accuracy', U.pct(pool.correct, Math.max(1, pool.answered()))],
         ['Best streak', pool.bestStreak],
         ['XP earned', U.commas(res.xp) + (res.mult !== 1 ? ' (×' + U.round(res.mult, 2) + ')' : '')],
         ['Credits', '+' + res.coins]

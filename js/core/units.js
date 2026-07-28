@@ -104,6 +104,108 @@ window.MQ = window.MQ || {};
     return { ok: true, value: q.value, dim: q.dim, key: Un.dimKey(q.dim), trace: trace };
   };
 
+  /* ======================================================= symbolic units ==
+     Dimension maps alone cannot check a metric conversion: mL/min and L/h have
+     the identical dimension (L³·T⁻¹), so a dimension tracker says "fine" before
+     any work is done. What actually gets taught — and what Unit Chain shows —
+     is SYMBOL cancellation: multiply by 1 L / 1000 mL and the mL cancels.
+     So we track unit NAMES with powers, not just dimensions.               */
+
+  /* 'mL/min' -> {mL:1, min:-1};  'm^3' -> {m:3};  'kg.m/s' -> {kg:1,m:1,s:-1} */
+  Un.parseNames = function (spec) {
+    var out = {};
+    var parts = String(spec).split('/');
+    parts.forEach(function (part, pi) {
+      var sign = pi === 0 ? 1 : -1;
+      part.split(/[.·*]/).forEach(function (tok) {
+        tok = tok.trim();
+        if (!tok || tok === '1') return;
+        var m = /^([A-Za-z$]+)(?:\^(-?\d+))?$/.exec(tok);
+        if (!m) throw new Error('cannot read unit "' + tok + '"');
+        var name = m[1], pow = m[2] ? Number(m[2]) : 1;
+        out[name] = (out[name] || 0) + sign * pow;
+        if (!out[name]) delete out[name];
+      });
+    });
+    return out;
+  };
+
+  Un.addNames = function (into, names, sign) {
+    for (var k in names) {
+      into[k] = (into[k] || 0) + sign * names[k];
+      if (!into[k]) delete into[k];
+    }
+    return into;
+  };
+
+  /* {L:1, h:-1} -> 'L/h'  ·  {m:3} -> 'm^3'  ·  {} -> '1' */
+  Un.formatNames = function (names) {
+    var num = [], den = [];
+    Object.keys(names).sort().forEach(function (k) {
+      var p = names[k];
+      if (p > 0) num.push(k + (p === 1 ? '' : '^' + p));
+      else den.push(k + (p === -1 ? '' : '^' + (-p)));
+    });
+    return (num.length ? num.join('·') : '1') + (den.length ? '/' + den.join('·') : '');
+  };
+
+  Un.sameNames = function (a, b) {
+    var keys = {}, k;
+    for (k in a) keys[k] = 1;
+    for (k in b) keys[k] = 1;
+    for (k in keys) if ((a[k] || 0) !== (b[k] || 0)) return false;
+    return true;
+  };
+
+  /* Is `numValue numUnit` genuinely equal to `denValue denUnit`? A conversion
+     factor is only legitimate when its numerator and denominator are the same
+     physical quantity — that is what makes multiplying by it multiplying by 1. */
+  Un.validFactor = function (numValue, numUnit, denValue, denUnit) {
+    try {
+      var a = Un.parseUnit(numUnit), b = Un.parseUnit(denUnit);
+      if (!Un.sameDim(a.dim, b.dim)) return false;
+      return Math.abs(numValue * a.factor - denValue * b.factor) <= 1e-9 * Math.max(1, Math.abs(numValue * a.factor));
+    } catch (e) { return false; }
+  };
+
+  /* Apply a chain of conversion factors, tracking the value and the symbols.
+     steps: [{ numValue, numUnit, denValue, denUnit }]                       */
+  Un.symChain = function (start, steps) {
+    var syms;
+    try { syms = Un.parseNames(start.unit); }
+    catch (e) { return { ok: false, error: e.message }; }
+    var value = start.value;
+    var trace = [{ label: start.value + ' ' + start.unit, key: Un.formatNames(syms) }];
+    var bogus = [];
+    for (var i = 0; i < steps.length; i++) {
+      var s = steps[i];
+      if (!Un.validFactor(s.numValue, s.numUnit, s.denValue, s.denUnit)) bogus.push(i);
+      try {
+        Un.addNames(syms, Un.parseNames(s.numUnit), 1);
+        Un.addNames(syms, Un.parseNames(s.denUnit), -1);
+      } catch (e) { return { ok: false, error: e.message, trace: trace }; }
+      value = value * s.numValue / s.denValue;
+      trace.push({
+        label: '× ' + s.numValue + ' ' + s.numUnit + ' / ' + s.denValue + ' ' + s.denUnit,
+        key: Un.formatNames(syms)
+      });
+    }
+    return {
+      ok: true, value: value, syms: syms, key: Un.formatNames(syms),
+      trace: trace, bogus: bogus
+    };
+  };
+
+  /* Which symbols have fully cancelled between the start and now. */
+  Un.cancelled = function (startUnit, syms) {
+    var out = [];
+    try {
+      var s0 = Un.parseNames(startUnit);
+      for (var k in s0) if (!syms[k]) out.push(k);
+    } catch (e) { /* ignore */ }
+    return out;
+  };
+
   /* Pretty-print a unit spec with notation superscripts (m^3 -> m³) */
   Un.pretty = function (spec) { return window.MQ.U.mathHtml(String(spec)); };
 

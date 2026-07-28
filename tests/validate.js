@@ -592,8 +592,11 @@ ok(!/xp\s*=\s*Math\.max\(\s*\d{2,}/.test(uiSrc), 'there is no XP floor');
 const gameFiles = fs.existsSync(path.join(ROOT, 'js/games'))
   ? fs.readdirSync(path.join(ROOT, 'js/games')).map(f => 'js/games/' + f) : [];
 const bypass = [];
+/* Strip comments first: these files DOCUMENT the rule ("no UI.award() in this
+   file"), and a naive scan flags the prose that explains the constraint. */
+const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 gameFiles.forEach(rel => {
-  const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  const src = stripComments(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
   if (/State\.addXP\s*\(/.test(src)) bypass.push(rel + ' calls State.addXP directly');
   if (/State\.addCoins\s*\(/.test(src) && !/arcade/.test(rel)) bypass.push(rel + ' calls State.addCoins directly');
   /* §9.11 — arcade files must never call award() at all. */

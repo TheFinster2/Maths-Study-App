@@ -1,0 +1,26 @@
+{
+  "name": "NumberCrunch — HSC Maths Standard 2",
+  "short_name": "NumberCrunch",
+  "description": "A game-based study app for HSC Mathematics Standard 2. Thirteen modes, five bosses, an arcade, and full offline support.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "lang": "en-AU",
+  "dir": "ltr",
+  "categories": ["education"],
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Rapid Fire", "url": "./#/game/rapid" },
+    { "name": "Flashcards", "url": "./#/study" },
+    { "name": "Daily challenge", "url": "./#/daily" }
+  ]
+}

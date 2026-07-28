@@ -246,8 +246,11 @@ window.MQ = window.MQ || {};
   /* A run-scoped XP pool that implements the §9.5 rules for the caller, so
      every mode gets them the same way. Modes do: pool.right(diff, ms) etc. */
   UI.pool = function () {
+    /* NOTE the naming: `correct` is the COUNTER and `right()` is the METHOD.
+       They must not share a name — `p.right++` on a function turns it into NaN
+       and destroys the method for the rest of the run. */
     var p = {
-      xp: 0, right: 0, wrong: 0, skipped: 0, fast: 0, streak: 0, bestStreak: 0,
+      xp: 0, correct: 0, wrong: 0, skipped: 0, fast: 0, streak: 0, bestStreak: 0,
       boost: 1, mult: 1
     };
     p.stepMult = function () {
@@ -255,8 +258,7 @@ window.MQ = window.MQ || {};
       return Math.min(3, 1 + Math.floor(p.streak / 5) * 0.5);
     };
     p.right = function (diff, ms, minMs) {
-      p.right_ = 0;
-      p.right++;
+      p.correct++;
       p.streak++;
       p.bestStreak = Math.max(p.bestStreak, p.streak);
       var floor = minMs == null ? UI.MIN_READ_MS : minMs;
@@ -273,10 +275,10 @@ window.MQ = window.MQ || {};
     };
     p.skip = function () { p.skipped++; p.streak = 0; };
     p.accuracy = function () {
-      var n = p.right + p.wrong;
-      return n ? p.right / n : 0;
+      var n = p.correct + p.wrong;
+      return n ? p.correct / n : 0;
     };
-    p.answered = function () { return p.right + p.wrong; };
+    p.answered = function () { return p.correct + p.wrong; };
     return p;
   };
 

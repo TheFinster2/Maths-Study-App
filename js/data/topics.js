@@ -21,7 +21,7 @@ window.MQ.TOPICS = [
   { code: 'MS-S1', nm: 'Data Analysis', yr: 11, ic: '📊', strand: 'Statistical Analysis',
     subs: ['Classifying data', 'Frequency tables', 'Data displays', 'Mean median mode', 'Range and IQR', 'Outliers', 'Box plots', 'Shape and skew'] },
   { code: 'MS-S2', nm: 'Relative Frequency and Probability', yr: 11, ic: '🎲', strand: 'Statistical Analysis',
-    subs: ['Sample space', 'Complementary events', 'Multi-stage events', 'Tree diagrams', 'Venn diagrams', 'Expected frequency', 'Relative frequency'] },
+    subs: ['Sample space', 'Complementary events', 'Multi-stage events', 'Tree diagrams', 'Venn diagrams', 'Independence', 'Expected frequency', 'Relative frequency'] },
 
   /* -------------------------------------------------- Year 12 (Standard 2) */
   { code: 'MS-A4', nm: 'Types of Relationships', yr: 12, ic: '📈', strand: 'Algebra',

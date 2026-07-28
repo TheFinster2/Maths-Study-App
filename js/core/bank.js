@@ -114,10 +114,16 @@ window.MQ = window.MQ || {};
     };
   };
 
-  /* Mistake Rehab pool: anything answered wrong at least once. */
+  /* Mistake Rehab pool: anything answered wrong at least once that has not yet
+     earned its way out. A question graduates once it has been answered right
+     two more times than it has been answered wrong — one lucky guess is not
+     evidence of having learned it. */
   Bank.mistakeQuestions = function () {
     var d = State.data;
-    var ids = Object.keys(d.q).filter(function (id) { return d.q[id].w > 0; });
+    var ids = Object.keys(d.q).filter(function (id) {
+      var rec = d.q[id];
+      return rec.w > 0 && rec.r < rec.w + 2;
+    });
     return ids.map(Bank.byId).filter(Boolean).sort(function (a, b) {
       return (d.q[b.id].w - d.q[b.id].r) - (d.q[a.id].w - d.q[a.id].r);
     });

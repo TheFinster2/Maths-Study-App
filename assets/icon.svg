@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NumberCrunch">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101826"/>
+      <stop offset="1" stop-color="#0a0f18"/>
+    </linearGradient>
+    <linearGradient id="ac" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4cc9f0"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- ruled paper lines: the Ledger theme, in icon form -->
+  <g stroke="#243044" stroke-width="6" opacity="0.85">
+    <path d="M64 168h384M64 236h384M64 304h384M64 372h384"/>
+  </g>
+  <path d="M132 96v320" stroke="#8a3b3b" stroke-width="6" opacity="0.7"/>
+  <!-- a rising bar chart, the app's core motif -->
+  <g fill="url(#ac)">
+    <rect x="168" y="288" width="42" height="104" rx="10"/>
+    <rect x="228" y="240" width="42" height="152" rx="10"/>
+    <rect x="288" y="184" width="42" height="208" rx="10"/>
+    <rect x="348" y="128" width="42" height="264" rx="10"/>
+  </g>
+  <circle cx="189" cy="264" r="13" fill="#38d996"/>
+  <circle cx="249" cy="216" r="13" fill="#38d996"/>
+  <circle cx="309" cy="160" r="13" fill="#38d996"/>
+  <circle cx="369" cy="104" r="13" fill="#ffc247"/>
+  <path d="M189 264L249 216L309 160L369 104" stroke="#38d996" stroke-width="8" fill="none" stroke-linecap="round"/>
+</svg>
