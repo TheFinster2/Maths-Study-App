@@ -299,6 +299,100 @@ async function overflow(page) {
   });
   ok(gen.length === 0, 'every generator produces a renderable, finite problem', gen.slice(0, 8).join('\n        '));
 
+  /* ============================================ the in-game formula sheet */
+  head('Formula sheet inside a game');
+  await go(page, '/game/rapid');
+  await page.waitForSelector('.choice', { timeout: 5000 });
+  const sheetBtn = await page.evaluate(() =>
+    !!Array.from(document.querySelectorAll('.gtop .btn')).find(b => b.textContent.indexOf('\u{1F4C4}') >= 0));
+  ok(sheetBtn, 'every game shell offers a formula-sheet button');
+
+  await page.evaluate(() => {
+    const b = Array.from(document.querySelectorAll('.gtop .btn')).find(x => x.textContent.indexOf('\u{1F4C4}') >= 0);
+    if (b) b.click();
+  });
+  await page.waitForTimeout(300);
+  const sheet = await page.evaluate(() => {
+    const box = document.querySelector('#modalRoot .modal-box');
+    if (!box) return null;
+    return {
+      text: box.textContent.slice(0, 5000),
+      tables: box.querySelectorAll('.tblwrap table').length,
+      jumps: box.querySelectorAll('.chip').length
+    };
+  });
+  ok(!!sheet, 'the formula sheet opens over the question');
+  ok(sheet && sheet.tables >= 5, 'it contains the formula tables (' + (sheet ? sheet.tables : 0) + ' tables)');
+  ok(sheet && /Pythagoras/i.test(sheet.text) && /Simple interest/i.test(sheet.text), 'it contains actual formulae');
+  ok(sheet && sheet.jumps >= 5, 'it has a jump bar for a timed run (' + (sheet ? sheet.jumps : 0) + ' links)');
+
+  await page.evaluate(() => window.MQ.UI.closeModal());
+  await page.waitForTimeout(250);
+  ok(await page.evaluate(() => !!document.querySelector('.choice:not([disabled])')),
+     'closing the sheet returns to the same live question');
+
+  await page.keyboard.press('f');
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => !!document.querySelector('#modalRoot .modal-box')), 'pressing F opens the formula sheet');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  ok(await page.evaluate(() => document.getElementById('modalRoot').hidden), 'Escape closes it');
+
+  let missingSheet = [];
+  for (const r of ['/game/crunch', '/game/trek', '/game/chain', '/game/loanlab', '/game/panic', '/game/critpath']) {
+    await go(page, r);
+    await page.evaluate(() => { if (window.MQ.UI.modalOpen()) window.MQ.UI.closeModal(); });
+    const has = await page.evaluate(() =>
+      !!Array.from(document.querySelectorAll('.gtop .btn')).find(b => b.textContent.indexOf('\u{1F4C4}') >= 0));
+    if (!has) missingSheet.push(r);
+  }
+  ok(missingSheet.length === 0, 'the sheet is reachable from every bespoke mode', missingSheet.join(', '));
+
+  /* ==================================================== question tiers */
+  head('Question level (tier)');
+  const tiers = await page.evaluate(() => {
+    const State = window.MQ.State, Bank = window.MQ.Bank;
+    const out = {};
+    ['warmup', 'mixed', 'exam'].forEach(k => {
+      State.setTier(k);
+      const pool = Bank.filter({});
+      out[k] = { n: pool.length, min: Math.min.apply(null, pool.map(q => q.diff)), max: Math.max.apply(null, pool.map(q => q.diff)) };
+    });
+    State.setTier('mixed');
+    return out;
+  });
+  ok(tiers.warmup.max <= 1, 'Warm-up serves only diff 0-1 (' + tiers.warmup.n + ' questions)');
+  ok(tiers.exam.min >= 2, 'Exam serves only diff 2-3 (' + tiers.exam.n + ' questions)');
+  ok(tiers.mixed.n > tiers.warmup.n && tiers.mixed.n > tiers.exam.n, 'Mixed is the widest pool (' + tiers.mixed.n + ')');
+
+  await go(page, '/play');
+  const picker = await page.evaluate(() => ({
+    txt: document.querySelector('#screen').textContent,
+    btns: Array.from(document.querySelectorAll('#screen .switch button')).map(b => b.textContent)
+  }));
+  ok(/Question level/i.test(picker.txt), 'the Play screen shows the question level');
+  ok(picker.btns.some(b => /Warm-up/.test(b)), 'Warm-up is one tap from the mode menu');
+
+  const dealt = await page.evaluate(() => {
+    const State = window.MQ.State, Bank = window.MQ.Bank;
+    State.setTier('warmup');
+    const warm = Bank.draw(20, {}).map(q => q.diff);
+    State.setTier('exam');
+    const hard = Bank.draw(20, {}).map(q => q.diff);
+    State.setTier('mixed');
+    return { warmMax: Math.max.apply(null, warm), hardMin: Math.min.apply(null, hard) };
+  });
+  ok(dealt.warmMax <= 1, 'a Warm-up draw deals only easy questions');
+  ok(dealt.hardMin >= 2, 'an Exam draw deals only harder questions');
+
+  const pays = await page.evaluate(() => {
+    const UI = window.MQ.UI;
+    return { d0: UI.pool().right(0, 9999, 0), d1: UI.pool().right(1, 9999, 0), d3: UI.pool().right(3, 9999, 0) };
+  });
+  ok(pays.d0 > 0, 'a foundation question pays more than nothing (' + pays.d0 + ' XP)');
+  ok(pays.d0 < pays.d1, 'but less than a diff-1 question (' + pays.d0 + ' < ' + pays.d1 + ')');
+  ok(pays.d3 > pays.d1, 'and harder questions pay more (' + pays.d3 + ' XP at diff 3)');
+
   /* ================================================== console must be clean */
   head('Console');
   ok(errors.length === 0, 'no console errors during the whole run',

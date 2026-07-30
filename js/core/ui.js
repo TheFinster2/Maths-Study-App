@@ -257,20 +257,25 @@ window.MQ = window.MQ || {};
       // ×1 → ×3 in half-steps every 5 correct (§7)
       return Math.min(3, 1 + Math.floor(p.streak / 5) * 0.5);
     };
+    /* diff 0 is the foundation band. It pays 0.6 of a diff-1 question rather
+       than 10 × 0 = nothing, so easy questions are still worth doing — but
+       grinding the easy tier is strictly worse per question than the real
+       thing, which is the point. */
+    function weight(diff) { return diff ? diff : 0.6; }
     p.right = function (diff, ms, minMs) {
       p.correct++;
       p.streak++;
       p.bestStreak = Math.max(p.bestStreak, p.streak);
       var floor = minMs == null ? UI.MIN_READ_MS : minMs;
       if (ms != null && ms < floor) { p.fast++; return 0; }     // gate 3: too fast to have read it
-      var gain = Math.round(10 * (diff || 1) * p.stepMult() * p.boost);
+      var gain = Math.round(10 * weight(diff) * p.stepMult() * p.boost);
       p.xp += gain;
       return gain;
     };
     p.wrongAnswer = function (diff) {
       p.wrong++;
       p.streak = 0;
-      p.xp = Math.max(0, p.xp - Math.round(6 * (diff || 1)));    // gate 2: wrong subtracts
+      p.xp = Math.max(0, p.xp - Math.round(6 * weight(diff)));   // gate 2: wrong subtracts
       return p.xp;
     };
     p.skip = function () { p.skipped++; p.streak = 0; };
@@ -282,13 +287,119 @@ window.MQ = window.MQ || {};
     return p;
   };
 
+  /* ====================================================== the formula sheet
+     Available from INSIDE every game, because that is how the exam works — you
+     get the reference sheet, you just have to know what to reach for.
+
+     The clock keeps running while it is open. Pausing it would turn the sheet
+     into a free Time Freeze, and the header says so rather than leaving the
+     student to discover it. */
+  UI.formulaSheet = function (opts) {
+    opts = opts || {};
+    var pages = (window.MQ.REFERENCE || []);
+    var sheet = null;
+    pages.forEach(function (p) { if (p.id === (opts.page || 'formulae')) sheet = p; });
+    if (!sheet) return null;
+
+    var body = U.el('.stack');
+
+    /* A jump bar, because the sheet is long and a run is timed. */
+    var quick = U.el('.scrollx', { style: { marginBottom: '4px' } });
+    var sections = U.el('.stack');
+    (sheet.sections || []).forEach(function (s, i) {
+      if (!s.h) return;
+      U.add(quick, U.el('button.chip.acc', {
+        onclick: function () {
+          var target = U.$('#fsec' + i, sections);
+          if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          Audio.play('tapSoft');
+        }
+      }, s.h.replace(/^[^—]*— /, '')));
+    });
+
+    /* Other reference pages are one tap away too — units, tax, the annuity
+       tables, the normal distribution. */
+    var others = U.el('.row', { style: { marginTop: '6px' } });
+    pages.forEach(function (p) {
+      if (p.id === sheet.id) return;
+      U.add(others, U.el('button.btn.sm.ghost', {
+        onclick: function () { UI.closeModal(); UI.formulaSheet({ page: p.id, from: opts.from }); }
+      }, p.ic + ' ' + p.nm));
+    });
+
+    (sheet.sections || []).forEach(function (s, i) {
+      var block = U.el('.stack#fsec' + i, { style: { scrollMarginTop: '8px' } });
+      if (s.h) U.add(block, U.el('strong', { html: U.mathHtml(s.h) }));
+      if (s.kind === 'table') U.add(block, UI.table({ head: s.head, rows: s.rows }));
+      else if (s.kind === 'list') {
+        U.add(block, U.el('ul', (s.items || []).map(function (it) {
+          return U.el('li', { style: { marginBottom: '4px', fontSize: '13px', lineHeight: '1.5' }, html: U.mathHtml(it) });
+        })));
+      } else if (s.kind === 'note') U.add(block, U.el('.why', { html: U.mathHtml(s.text) }));
+      else if (s.kind === 'annuity') U.add(block, annuityTableNode(s.which));
+      U.add(sections, block);
+    });
+
+    U.add(body, [
+      U.el('.tiny.dim', opts.timed === false
+        ? 'Everything you are allowed to look up.'
+        : '⏱️ The clock keeps running — the sheet is not a pause button.'),
+      quick, sections, U.el('.hr'), U.el('.tiny.dim', 'Other reference pages'), others
+    ]);
+
+    return UI.modal({
+      title: sheet.ic + ' ' + sheet.nm,
+      body: body,
+      silent: true,
+      buttons: [{ label: 'Back to the question', pri: true }]
+    });
+  };
+
+  function annuityTableNode(which) {
+    var A = window.MQ.ANNUITY;
+    if (!A) return U.el('.sub', 'tables unavailable');
+    var tbl = U.el('table');
+    var hr = U.el('tr');
+    U.add(hr, U.el('th', 'n'));
+    A.rateLabels.forEach(function (l) { U.add(hr, U.el('th', l)); });
+    U.add(tbl, U.el('thead', hr));
+    var tb = U.el('tbody');
+    A[which].forEach(function (row) {
+      var tr = U.el('tr');
+      U.add(tr, U.el('td', String(row[0])));
+      for (var i = 1; i < row.length; i++) U.add(tr, U.el('td', row[i].toFixed(4)));
+      U.add(tb, tr);
+    });
+    U.add(tbl, tb);
+    return U.el('.tblwrap.tall', tbl);
+  }
+
   /* ============================================================ game shell */
-  /* gameShell(title, {sub, meta:[nodes], onQuit, help}) -> {shell, body, meta} */
+  /* gameShell(title, {sub, meta:[nodes], onQuit, help, sheet:false})
+     -> {shell, body, meta}
+     Every game gets the formula-sheet button here, in one place, so no mode can
+     forget it. Pass sheet:false only where a reference sheet makes no sense. */
   UI.gameShell = function (title, opts) {
     opts = opts || {};
     var root = U.$('#screen');
     var meta = U.el('.gmeta');
     var body = U.el('.stack');
+    var tools = U.el('.row.nowrap', { style: { gap: '4px' } });
+
+    if (opts.sheet !== false) {
+      U.add(tools, U.el('button.btn.sm.ghost', {
+        onclick: function () { Audio.play('open'); UI.formulaSheet({ from: title }); },
+        'aria-label': 'Open the formula sheet',
+        title: 'Formula sheet (F)'
+      }, '📄'));
+    }
+    if (opts.help) {
+      U.add(tools, U.el('button.btn.sm.ghost', {
+        onclick: function () { UI.modal({ title: title, sub: opts.help, buttons: [{ label: 'Got it', pri: true }] }); },
+        'aria-label': 'How this works'
+      }, '?'));
+    }
+
     var shell = U.el('.gshell', [
       U.el('.gtop', [
         U.el('button.btn.sm.ghost', {
@@ -296,10 +407,7 @@ window.MQ = window.MQ || {};
           'aria-label': 'Leave'
         }, '‹'),
         U.el('.gname', { html: U.mathHtml(title) }),
-        opts.help ? U.el('button.btn.sm.ghost', {
-          onclick: function () { UI.modal({ title: title, sub: opts.help, buttons: [{ label: 'Got it', pri: true }] }); },
-          'aria-label': 'How this works'
-        }, '?') : U.el('span', { style: { width: '8px' } })
+        tools
       ]),
       meta,
       body
@@ -376,6 +484,14 @@ window.MQ = window.MQ || {};
     }
     if (e.key === 'Escape' && UI.modalOpen()) { UI.closeModal(); e.preventDefault(); return; }
     if (!State.data.kbd) return;
+    /* F opens the formula sheet from anywhere inside a game — handled globally
+       rather than in each mode's key map, so no mode can forget it. */
+    if ((e.key === 'f' || e.key === 'F') && !UI.modalOpen() && U.$('.gshell')) {
+      e.preventDefault();
+      Audio.play('open');
+      UI.formulaSheet({ from: 'keyboard' });
+      return;
+    }
     if (!keyMap) return;
     var fn = keyMap[e.key];
     if (fn) { e.preventDefault(); fn(e); }

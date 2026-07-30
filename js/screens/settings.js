@@ -39,9 +39,42 @@ window.MQ.Screens = window.MQ.Screens || {};
         }
       }, def.nm));
     });
+    /* ------------------------------------------------------- question tier */
+    var tierRow = U.el('.switch');
+    State.TIER_ORDER.forEach(function (k) {
+      var t = State.TIERS[k];
+      U.add(tierRow, U.el('button' + (State.tierKey() === k ? '.on' : ''), {
+        onclick: function () {
+          State.setTier(k);
+          Audio.play('toggle');
+          UI.toast(t.ic + ' ' + t.nm, 'acc', 2000);
+          UI.handleRoute();
+        }
+      }, t.ic + ' ' + t.nm));
+    });
+    U.add(root, U.el('.card', [
+      U.el('strong', '📚 Question level'),
+      U.el('.tiny.dim', { style: { margin: '4px 0 8px' } },
+        'Which questions you are shown, in every mode, boss and daily challenge.'),
+      tierRow,
+      U.el('.why', { style: { marginTop: '8px' } },
+        State.tier().ic + ' ' + State.tier().nm + ' — ' + State.tier().ds + ' ' + State.tier().note),
+      U.el('.stack', { style: { marginTop: '8px' } }, State.TIER_ORDER.map(function (k) {
+        var t = State.TIERS[k];
+        var lo = t.diffMin || 0, hi = t.diffMax == null ? 3 : t.diffMax;
+        var n = MQ.Bank.all().filter(function (q) { return q.diff >= lo && q.diff <= hi; }).length;
+        return U.el('.spread', [
+          U.el('span.tiny' + (State.tierKey() === k ? '.acc' : '.dim'), t.ic + ' ' + t.nm),
+          U.el('span.tiny.dim', U.commas(n) + ' questions')
+        ]);
+      })),
+      U.el('.tiny.dim', { style: { marginTop: '6px' } },
+        'Foundation questions pay a little less XP than harder ones, so working at your own level costs you nothing but grinding the easy band is not a shortcut.')
+    ]));
+
     U.add(root, U.el('.card', [
       U.el('strong', '🎚️ Difficulty'),
-      U.el('.tiny.dim', { style: { margin: '4px 0 8px' } }, 'Applies everywhere: clocks, XP multiplier, and whether 50/50 and Skip work.'),
+      U.el('.tiny.dim', { style: { margin: '4px 0 8px' } }, 'A separate setting: this one changes the clock, the XP multiplier and whether 50/50 and Skip work — not which questions you get.'),
       diffRow,
       U.el('.why', { style: { marginTop: '8px' } }, State.difficulty().note + ' Current XP multiplier: ×' + U.round(State.xpMultiplier(), 2) +
         (d.ascensions ? ' (includes +' + (d.ascensions * 12) + '% from ' + d.ascensions + ' ascension' + (d.ascensions > 1 ? 's' : '') + ')' : ''))

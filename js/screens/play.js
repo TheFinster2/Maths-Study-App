@@ -30,12 +30,40 @@ window.MQ.Screens = window.MQ.Screens || {};
   MQ.Screens.play = function (root) {
     var lvl = State.level();
 
-    var head = U.el('.card.tight', [
+    /* ------------------------------------------------ question tier picker
+       Front and centre on the mode menu, not buried in Settings, because the
+       whole point is that you can drop to easier questions the moment you find
+       a topic hard. */
+    var tierRow = U.el('.switch');
+    State.TIER_ORDER.forEach(function (k) {
+      var t = State.TIERS[k];
+      U.add(tierRow, U.el('button' + (State.tierKey() === k ? '.on' : ''), {
+        onclick: function () {
+          State.setTier(k);
+          Audio.play('toggle');
+          UI.toast(t.ic + ' ' + t.nm + ' — ' + t.ds, 'acc', 2800);
+          UI.handleRoute();
+        }
+      }, t.ic + ' ' + t.nm));
+    });
+    var tier = State.tier();
+    var reach = Bank.tierCount(), all = Bank.totalCount();
+
+    var head = U.el('.card', [
       U.el('.spread', [
         U.el('strong', '🎮 Game modes'),
         UI.chip('Lv ' + lvl)
       ]),
-      U.el('.tiny.dim', 'Difficulty: ' + State.difficulty().nm + ' — ' + State.difficulty().note)
+      U.el('.hr'),
+      U.el('.spread', [
+        U.el('.tiny.dim', 'Question level'),
+        U.el('.tiny.dim', U.commas(reach) + ' of ' + U.commas(all) + ' questions in reach')
+      ]),
+      tierRow,
+      U.el('.tiny.dim', { style: { marginTop: '6px' } }, tier.ds + ' ' + tier.note),
+      U.el('.hr'),
+      U.el('.tiny.dim', 'Difficulty: ' + State.difficulty().nm + ' — ' + State.difficulty().note +
+        ' (that is the clock and the XP; the question level above is which questions you see.)')
     ]);
 
     var starred = MODES.filter(function (m) { return m.star; });

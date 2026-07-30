@@ -9,7 +9,7 @@
    Everything is relative so the app works from a GitHub Pages subpath
    (https://user.github.io/repo/) with no server configuration.
    ========================================================================== */
-const CACHE = 'numbercrunch-v1';
+const CACHE = 'numbercrunch-v2';
 
 const PRECACHE = [
   './',
@@ -25,6 +25,7 @@ const PRECACHE = [
   'js/core/audio.js',
   'js/core/fx.js',
   'js/data/topics.js',
+  'js/data/q-warmup.js',
   'js/data/q-a1.js',
   'js/data/q-a2.js',
   'js/data/q-m1.js',

@@ -29,10 +29,20 @@ window.MQ = window.MQ || {};
   };
   Bank.count = function () { return Bank.all().length; };
 
-  /* filter({mod, diff, diffMax, sub, ids, exclude}) */
+  /* filter({mod, diff, diffMax, sub, ids, exclude, allTiers})
+
+     The player's question tier is applied HERE, so every mode, boss and daily
+     challenge inherits it without knowing it exists. Pass allTiers:true for the
+     places that must see the whole bank regardless: counting how much content a
+     topic has, and the validator. */
   Bank.filter = function (o) {
     o = o || {};
     var out = Bank.all();
+    if (!o.allTiers) {
+      var t = State.tierRange();
+      if (t.diffMin > 0) out = out.filter(function (q) { return q.diff >= t.diffMin; });
+      if (t.diffMax < 3) out = out.filter(function (q) { return q.diff <= t.diffMax; });
+    }
     if (o.mod) {
       var mods = Array.isArray(o.mod) ? o.mod : [o.mod];
       out = out.filter(function (q) { return mods.indexOf(q.mod) >= 0; });
@@ -62,9 +72,18 @@ window.MQ = window.MQ || {};
     return w;
   };
 
-  /* Weighted draw without replacement. */
+  /* Weighted draw without replacement.
+     If the tier leaves nothing to draw — a narrow topic in Warm-up, say — fall
+     back to the untiered pool rather than dealing an empty run. A thin tier
+     should soften, never break. */
   Bank.draw = function (n, opts) {
     var pool = Bank.filter(opts);
+    if (!pool.length && opts && !opts.allTiers) {
+      var wider = {};
+      for (var k in opts) wider[k] = opts[k];
+      wider.allTiers = true;
+      pool = Bank.filter(wider);
+    }
     if (!pool.length) return [];
     var picked = [], weights = pool.map(Bank.weight);
     n = Math.min(n, pool.length);
@@ -93,9 +112,19 @@ window.MQ = window.MQ || {};
       if (!queue.length) {
         queue = Bank.draw(40, opts);
         if (!queue.length) queue = U.shuffle(Bank.filter(opts));
+        if (!queue.length) queue = U.shuffle(Bank.filter({ allTiers: true }));
       }
       return queue.shift();
     };
+  };
+
+  /* How many questions the current tier can actually reach, per topic. Used by
+     the Play and Drill screens so a thin tier is visible rather than a surprise. */
+  Bank.tierCount = function (code) {
+    return Bank.filter(code ? { mod: code } : {}).length;
+  };
+  Bank.totalCount = function (code) {
+    return Bank.filter(code ? { mod: code, allTiers: true } : { allTiers: true }).length;
   };
 
   /* Every bank question stores the key at index 0 (see validate.js). This is

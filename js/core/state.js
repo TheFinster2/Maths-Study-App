@@ -56,6 +56,7 @@ window.MQ = window.MQ || {};
       avatar: '🎓',
       theme: 'ledger',
       difficulty: 'standard',
+      qtier: 'mixed',                              // which questions you see (§ tier)
       sfx: true, fx: true, vol: 0.5, kbd: true,
       xp: 0, coins: 0, ascensions: 0,
       streak: { count: 0, last: null, best: 0 },
@@ -156,6 +157,46 @@ window.MQ = window.MQ || {};
   State.setDifficulty = function (k) { if (DIFFS[k]) { d.difficulty = k; State.emit(); } };
   State.timeScale = function () { return State.difficulty().time; };
   State.powerupsAllowed = function () { return d.difficulty !== 'nightmare'; };
+
+  /* ------------------------------------------------------- question tier ---
+     SEPARATE from `difficulty` above, and deliberately so. Difficulty changes
+     the clock and the XP multiplier; the TIER changes which questions you are
+     shown. A student starting out wants easier questions at a normal pace, not
+     harder questions with more time.
+
+     Applied centrally in Bank.filter() and Calc.filter(), so every mode, boss
+     and daily challenge respects it without knowing it exists. */
+  var TIERS = {
+    warmup: {
+      nm: 'Warm-up', ic: '🌱', diffMax: 1,
+      ds: 'Foundation and easy questions only. One step, small numbers, and the definitions.',
+      note: 'Good for a new topic or a tired brain.'
+    },
+    mixed: {
+      nm: 'Mixed', ic: '⚖️', ds: 'The whole bank, from foundation to hardest.',
+      note: 'The default, and what the exam actually looks like.'
+    },
+    exam: {
+      nm: 'Exam', ic: '🎯', diffMin: 2,
+      ds: 'Nothing below exam standard. Multi-step questions with context.',
+      note: 'Harder questions are worth more XP.'
+    }
+  };
+  State.TIERS = TIERS;
+  State.TIER_ORDER = ['warmup', 'mixed', 'exam'];
+  State.tierKey = function () { return TIERS[d.qtier] ? d.qtier : 'mixed'; };
+  State.tier = function () { return TIERS[State.tierKey()]; };
+  State.setTier = function (k) {
+    if (!TIERS[k]) return false;
+    d.qtier = k;
+    State.emit();
+    return true;
+  };
+  /* The {diffMin, diffMax} pair the current tier implies. */
+  State.tierRange = function () {
+    var t = State.tier();
+    return { diffMin: t.diffMin || 0, diffMax: t.diffMax == null ? 3 : t.diffMax };
+  };
   /* Total XP multiplier: difficulty × ascension bonus (+12% each, §7). */
   State.xpMultiplier = function () { return State.difficulty().xp * (1 + 0.12 * (d.ascensions || 0)); };
 

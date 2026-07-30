@@ -55,10 +55,17 @@ window.MQ = window.MQ || {};
   };
   Calc.filter = function (o) {
     o = o || {};
+    /* The player's question tier applies here as well as in Bank.filter, so
+       Calculation Crunch tracks the setting like every other mode. Generators
+       bottom out at diff 1 — a generated problem always has real numbers in it
+       — so Warm-up maps to the diff-1 generators. */
+    var tier = (!o.allTiers && window.MQ.State) ? window.MQ.State.tierRange() : null;
     return Calc.GENS.filter(function (g) {
       if (o.mod && (Array.isArray(o.mod) ? o.mod.indexOf(g.mod) < 0 : g.mod !== o.mod)) return false;
       if (o.diffMax && g.diff > o.diffMax) return false;
       if (o.diff && g.diff !== o.diff) return false;
+      if (tier && g.diff > tier.diffMax) return false;
+      if (tier && tier.diffMin > 1 && g.diff < tier.diffMin) return false;
       return true;
     });
   };

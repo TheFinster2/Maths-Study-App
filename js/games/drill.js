@@ -13,9 +13,14 @@ window.MQ.Games = window.MQ.Games || {};
       U.el('strong', '🎯 Topic Drill'),
       U.el('.sub', '15 adaptive questions, no clock. The draw favours questions you have missed and topics you are weak in.')
     ]));
+    U.add(root, U.el('.card.tight', U.el('.spread', [
+      U.el('.tiny.dim', 'Question level: ' + State.tier().ic + ' ' + State.tier().nm),
+      U.el('button.btn.sm.ghost', { onclick: function () { UI.go('/play'); } }, 'change')
+    ])));
+
     var byYear = [11, 12];
     byYear.forEach(function (yr) {
-      var list = Bank.TOPICS.filter(function (t) { return t.yr === yr && Bank.filter({ mod: t.code }).length > 0; });
+      var list = Bank.TOPICS.filter(function (t) { return t.yr === yr && Bank.filter({ mod: t.code, allTiers: true }).length > 0; });
       if (!list.length) return;
       U.add(root, U.el('.card.tight', U.el('.spread', [
         U.el('strong', yr === 11 ? 'Year 11' : 'Year 12'),
@@ -30,7 +35,7 @@ window.MQ.Games = window.MQ.Games || {};
           U.el('.spread', [
             U.el('div', [
               U.el('.nm', t.ic + ' ' + t.nm),
-              U.el('.ds', t.code + ' · ' + Bank.filter({ mod: t.code }).length + ' questions')
+              U.el('.ds', t.code + ' · ' + Bank.tierCount(t.code) + ' of ' + Bank.totalCount(t.code) + ' questions at this level')
             ]),
             U.el('.chip.' + tier.cls, tier.ic)
           ]),

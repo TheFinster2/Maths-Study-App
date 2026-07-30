@@ -108,6 +108,9 @@ head('Loading files');
 const MQ = ctx.window.MQ;
 ok(!!MQ, 'window.MQ exists');
 const U = MQ.U, Bank = MQ.Bank, State = MQ.State, Calc = MQ.Calc, Net = MQ.Net, Money = MQ.Money;
+/* The save must exist before anything reads or writes it — the tier checks in
+   section 1 call State.setTier(), and Bank.filter() reads the tier. */
+State.load();
 console.log('  loaded ' + (CORE_1.length + DATA.length + CORE_2.length) + ' files, ' +
             (MQ.QUESTIONS || []).length + ' questions, ' + (MQ.CARDS || []).length + ' cards, ' +
             Calc.GENS.length + ' generators');
@@ -132,7 +135,7 @@ QS.forEach(q => {
   else if (subsByCode[q.mod] && !subsByCode[q.mod].has(q.topic)) {
     shapeBad.push(q.id + ': sub-topic "' + q.topic + '" is not listed under ' + q.mod);
   }
-  if (!(q.diff >= 1 && q.diff <= 3)) shapeBad.push(q.id + ': diff must be 1, 2 or 3');
+  if (!(q.diff >= 0 && q.diff <= 3)) shapeBad.push(q.id + ': diff must be 0, 1, 2 or 3');
   if (new Set(q.choices.map(c => String(c).trim())).size !== 4) shapeBad.push(q.id + ': duplicate choices');
   if (q.table && (!q.table.head || !Array.isArray(q.table.rows))) shapeBad.push(q.id + ': malformed table');
   if (q.table) {
@@ -157,6 +160,49 @@ const perTopic = {};
 QS.forEach(q => { perTopic[q.mod] = (perTopic[q.mod] || 0) + 1; });
 const thin = MQ.TOPICS.filter(t => (perTopic[t.code] || 0) < 15).map(t => t.code + '=' + (perTopic[t.code] || 0));
 ok(thin.length === 0, 'every topic has 15+ questions for Topic Drill', thin.join(', '));
+
+/* ---------------------------------------------------- question tiers ---
+   A tier the player can select must be able to deal a real run in every
+   topic, or picking Warm-up silently falls back to the full bank. */
+const TIER_MIN = 6;
+const tierGaps = [];
+Object.keys(State.TIERS).forEach(k => {
+  const t = State.TIERS[k];
+  const lo = t.diffMin || 0, hi = t.diffMax == null ? 3 : t.diffMax;
+  const total = QS.filter(q => q.diff >= lo && q.diff <= hi).length;
+  console.log('  ' + (t.ic + ' ' + t.nm).padEnd(14) + 'diff ' + lo + '-' + hi + ': ' + total + ' questions');
+  if (total < 100) tierGaps.push(t.nm + ' tier has only ' + total + ' questions overall');
+  MQ.TOPICS.forEach(tp => {
+    const n = QS.filter(q => q.mod === tp.code && q.diff >= lo && q.diff <= hi).length;
+    if (n < TIER_MIN) tierGaps.push(t.nm + '/' + tp.code + ' has only ' + n);
+  });
+});
+ok(tierGaps.length === 0, 'every tier can deal ' + TIER_MIN + '+ questions in every topic', tierGaps.slice(0, 12).join('\n        '));
+
+/* The foundation band must genuinely be easier: no tables, no figures, short
+   stems. A "diff 0" question with a data table in it is mislabelled. */
+const notEasy = [];
+QS.filter(q => q.diff === 0).forEach(q => {
+  if (q.table) notEasy.push(q.id + ': diff 0 with a table');
+  if (q.stem && U.words(q.stem) > 25) notEasy.push(q.id + ': diff 0 with a ' + U.words(q.stem) + '-word stem');
+  if (U.words(q.q) > 30) notEasy.push(q.id + ': diff 0 question is ' + U.words(q.q) + ' words');
+});
+ok(notEasy.length === 0, 'foundation questions are actually short and simple', notEasy.slice(0, 10).join('\n        '));
+ok(QS.filter(q => q.diff === 0).length >= 100, 'at least 100 foundation questions — have ' + QS.filter(q => q.diff === 0).length);
+
+/* Bank.filter must actually honour the tier, and allTiers must bypass it. */
+State.setTier('warmup');
+const warmPool = Bank.filter({});
+ok(warmPool.length > 0 && warmPool.every(q => q.diff <= 1), 'Bank.filter honours the Warm-up tier (' + warmPool.length + ' questions, max diff ' + Math.max(...warmPool.map(q => q.diff)) + ')');
+State.setTier('exam');
+const examPool = Bank.filter({});
+ok(examPool.length > 0 && examPool.every(q => q.diff >= 2), 'Bank.filter honours the Exam tier (' + examPool.length + ' questions, min diff ' + Math.min(...examPool.map(q => q.diff)) + ')');
+ok(Bank.filter({ allTiers: true }).length === QS.length, 'allTiers:true bypasses the tier entirely');
+/* A narrow tier must soften, never deal an empty run. */
+State.setTier('warmup');
+ok(Bank.draw(15, { mod: 'MS-A4' }).length > 0, 'a thin tier still deals a run rather than nothing');
+State.setTier('mixed');
+ok(Bank.filter({}).length === QS.length, 'the Mixed tier reaches the whole bank');
 
 /* ========================================= 2. answer-length bias (§9.7) */
 head('2. Answer-length bias (§9.7)');
@@ -183,6 +229,22 @@ const strictPct = QS.length ? strictHit / QS.length : 0;
 console.log('  longest-option scoring: ' + (longestPct * 100).toFixed(1) + '%  (chance = 25%, budget = 32%)');
 console.log('  strictly-longest-is-key: ' + (strictPct * 100).toFixed(1) + '%');
 ok(longestPct <= 0.32, 'longest-option scoring at or below 32%');
+/* Measured per tier as well: the foundation band is where lazy distractors are
+   most tempting, and a bias that only exists there would hide in the average. */
+[[0, 0, 'foundation'], [0, 1, 'warm-up'], [2, 3, 'exam']].forEach(([lo, hi, label]) => {
+  const band = QS.filter(q => q.diff >= lo && q.diff <= hi);
+  if (!band.length) return;
+  let hit = 0;
+  band.forEach(q => {
+    const lens = q.choices.map(c => String(c).length);
+    const max = Math.max(...lens);
+    const winners = lens.filter(l => l === max).length;
+    if (lens[0] === max) hit += 1 / winners;
+  });
+  const pct = hit / band.length;
+  console.log('  ' + label.padEnd(12) + (pct * 100).toFixed(1) + '% (' + band.length + ' questions)');
+  ok(pct <= 0.36, label + ' band longest-option scoring at or below 36%');
+});
 if (dollarQs) {
   const dollarPct = dollarOnly / dollarQs;
   console.log('  money questions where only the key is formatted to the cent: ' + (dollarPct * 100).toFixed(1) + '% of ' + dollarQs);
