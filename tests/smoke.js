@@ -147,6 +147,32 @@ async function overflow(page) {
     ok(junk.length === 0, 'no screen renders a stringified object, undefined or NaN', junk.join('\n        '));
   }
 
+  /* This runs BEFORE the overflow sweep and before any mode is driven, and
+     that ordering is the point. Without [hidden]{display:none!important} a
+     closed modal stays display:grid over the whole viewport and swallows
+     every click underneath — so every later test fails to click anything and
+     the suite crashes instead of reporting. break.js caught that: the
+     mutation "passed" only because smoke.js died before reaching the three
+     assertions that would have named the cause. Check a guard before the
+     things that depend on it. */
+  head('Modal overlay (§9.1)');
+  await go(page, '/');
+  await page.evaluate(() => window.MQ.UI.modal({ title: 'test', buttons: [{ label: 'Close' }] }));
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.MQ.UI.closeModal());
+  await page.waitForTimeout(200);
+  const overlay = await page.evaluate(() => {
+    const root = document.getElementById('modalRoot');
+    const cs = getComputedStyle(root);
+    /* The invisible-overlay bug: hidden but still display:grid, so it kept
+       swallowing every click on the page underneath. */
+    return { hidden: root.hidden, display: cs.display, hitTop: document.elementFromPoint(200, 300) === root };
+  });
+  ok(overlay.hidden, 'modal root is hidden after close');
+  ok(overlay.display === 'none', '[hidden] wins over display:grid (§9.1) — display is "' + overlay.display + '"');
+  ok(!overlay.hitTop, 'closed modal does not intercept clicks');
+
+
   /* ============================================== overflow at 390 and 360 */
   head('Horizontal overflow (§9.2)');
   for (const width of [390, 360]) {
@@ -263,23 +289,6 @@ async function overflow(page) {
   ok(!!themeColour, 'theme custom properties resolve (--accent = ' + themeColour + ')');
 
   /* ============================================ modal does not eat clicks */
-  head('Modal overlay (§9.1)');
-  await go(page, '/');
-  await page.evaluate(() => window.MQ.UI.modal({ title: 'test', buttons: [{ label: 'Close' }] }));
-  await page.waitForTimeout(200);
-  await page.evaluate(() => window.MQ.UI.closeModal());
-  await page.waitForTimeout(200);
-  const overlay = await page.evaluate(() => {
-    const root = document.getElementById('modalRoot');
-    const cs = getComputedStyle(root);
-    /* The invisible-overlay bug: hidden but still display:grid, so it kept
-       swallowing every click on the page underneath. */
-    return { hidden: root.hidden, display: cs.display, hitTop: document.elementFromPoint(200, 300) === root };
-  });
-  ok(overlay.hidden, 'modal root is hidden after close');
-  ok(overlay.display === 'none', '[hidden] wins over display:grid (§9.1) — display is "' + overlay.display + '"');
-  ok(!overlay.hitTop, 'closed modal does not intercept clicks');
-
   /* ============================================== reload persistence */
   head('Persistence');
   const beforeReload = await page.evaluate(() => {
