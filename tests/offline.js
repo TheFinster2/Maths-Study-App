@@ -83,9 +83,14 @@ async function killModal(page) {
 
   /* §9.3 — a first load must NOT reload itself. clients.claim() fires
      controllerchange even with no previous controller, and a naive handler
-     reloads every first visit. */
-  const navCount = await page.evaluate(() => performance.getEntriesByType('navigation').length);
-  ok(navCount === 1, 'the first load does not reload itself (§9.3) — ' + navCount + ' navigation entry');
+     reloads every first visit.
+
+     Drop a marker on the window now. If the page reloads itself, the marker is
+     gone — that survives the reload where counting navigation entries does not,
+     because a reloaded document gets a fresh performance timeline and still
+     reports exactly one entry. break.js caught that: deleting the hadController
+     guard left the old check passing. */
+  await page.evaluate(() => { window.__firstLoadMarker = Date.now(); });
 
   const reg = await page.evaluate(async () => {
     const r = await navigator.serviceWorker.getRegistration();
@@ -100,6 +105,16 @@ async function killModal(page) {
     return !!(r && r.active);
   }, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(2500);
+
+  /* The SW has now claimed the page and the 900ms reload timer has had ample
+     time to fire, so the marker is a real answer rather than a race. */
+  const firstLoad = await page.evaluate(() => ({
+    marker: !!window.__firstLoadMarker,
+    navType: (performance.getEntriesByType('navigation')[0] || {}).type
+  }));
+  ok(firstLoad.marker && firstLoad.navType !== 'reload',
+     'the first load does not reload itself once the worker claims it (§9.3)',
+     'marker ' + (firstLoad.marker ? 'survived' : 'LOST') + ', navigation type "' + firstLoad.navType + '"');
 
   const cached = await page.evaluate(async () => {
     const names = await caches.keys();

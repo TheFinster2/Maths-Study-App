@@ -245,7 +245,7 @@ window.MQ.Games = window.MQ.Games || {};
 
       var res = UI.award({
         xp: pool.xp, bonus: 140, coins: Math.round(totalRight * 5),
-        accuracy: acc, mode: 'critpath', node: stageChip
+        accuracy: acc, answered: totalRight + totalWrong, mode: 'critpath', node: stageChip
       });
       State.recordScore('critpath', totalRight);
       State.progressDaily('critpath', 1);

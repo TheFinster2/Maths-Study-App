@@ -91,6 +91,14 @@ window.MQ.Games = window.MQ.Games || {};
   var CELLS = 9;         // 9 prompts per board
   var SECONDS = 100;
 
+  /* Exposed so the tests can reason about the boards rather than guess at them
+     (§C4): validate.js checks no answer is over-represented in a pool, and
+     exploit.js needs an oracle to drive the deterministic adversarial bot that
+     proves net scoring is load-bearing. Read-only by convention — nothing in
+     the app reads it back. */
+  MQ.Games.panicBoards = BOARDS;
+  MQ.Games.panicCells = CELLS;
+
   MQ.Games.panic = function () {
     var board = U.pick(BOARDS);
     var items = U.sample(board.items, Math.min(CELLS, board.items.length));
@@ -127,7 +135,11 @@ window.MQ.Games = window.MQ.Games || {};
     var promptNodes = [];
 
     items.forEach(function (it, i) {
+      /* html belongs in the ATTRS object. U.el(spec, attrs, kids) treats a
+         third argument as children, and an object child stringifies to
+         "[object Object]" — which is exactly what this grid used to show. */
       var cell = U.el('button.cell', {
+        html: U.mathHtml(it[0]),
         style: { minHeight: '58px' },
         onclick: function () {
           if (ended || cell.classList.contains('right') || cell.classList.contains('wrong')) return;
@@ -136,16 +148,17 @@ window.MQ.Games = window.MQ.Games || {};
           cell.classList.add('on');
           Audio.play('tapSoft');
         }
-      }, { html: U.mathHtml(it[0]) });
+      });
       promptNodes.push(cell);
       U.add(promptGrid, cell);
     });
 
     U.shuffle(board.options).forEach(function (opt) {
       U.add(optionGrid, U.el('button.cell', {
+        html: U.mathHtml(opt),
         style: { minHeight: '48px' },
         onclick: function () { answer(opt); }
-      }, { html: U.mathHtml(opt) }));
+      }));
     });
 
     U.add(shell.body, [
@@ -208,6 +221,7 @@ window.MQ.Games = window.MQ.Games || {};
         bonus: 70,
         coins: net * 6,
         accuracy: acc,
+        answered: filled,
         mode: 'panic',
         node: netChip
       });

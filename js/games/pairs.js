@@ -125,7 +125,7 @@ window.MQ.Games = window.MQ.Games || {};
       State.recordAnswer(null, acc >= 0.6, set.mod, 9999);
       var res = UI.award({
         xp: pool.xp, bonus: 80, coins: Math.max(0, matched * 8 - misses * 3),
-        accuracy: acc, mode: 'pairs', node: scoreChip
+        accuracy: acc, answered: attempts, mode: 'pairs', node: scoreChip
       });
       State.recordScore('pairs', Math.max(0, matched - misses));
       State.progressDaily('pairs', 1);

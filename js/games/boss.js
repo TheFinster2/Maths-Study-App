@@ -272,6 +272,7 @@ window.MQ.Games = window.MQ.Games || {};
         bonus: win ? 200 : 40,
         coins: win ? boss.reward.coins : Math.round(pool.correct * 4),
         accuracy: acc,
+        answered: pool.answered(),
         mode: 'boss-' + boss.id,
         node: face
       });

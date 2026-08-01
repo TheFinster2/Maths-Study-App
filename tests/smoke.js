@@ -116,10 +116,35 @@ async function overflow(page) {
                    '/reference/formulae', '/reference/annuity', '/reference/networks', '/reference/units',
                    '/reference/tax', '/reference/normal', '/reference/data', '/reference/time',
                    '/progress/MS-F1', '/study/deck/MS-M1', '/game/drill'];
+  const ALL_ROUTES = SCREENS.concat(['/game/rapid', '/game/crunch', '/game/pairs', '/game/panic',
+                                     '/game/trek', '/game/chain', '/game/critpath', '/game/loanlab',
+                                     '/game/bearings', '/game/display', '/game/survival']);
   for (const r of SCREENS) {
     await go(page, r);
     const has = await page.evaluate(() => document.querySelector('#screen').children.length > 0);
     ok(has, 'renders ' + r);
+  }
+
+  /* Nothing on screen may read "[object Object]". U.el(spec, attrs, kids)
+     treats a third argument as CHILDREN, so `U.el('button', {...}, {html: ...})`
+     stringifies the object and the whole label becomes "[object Object]".
+     Conversion Panic and Unit Chain both shipped that way and every other
+     check passed regardless — the cells existed, they were clickable, they
+     just said nothing. Only a test that reads what the screen SAYS finds it. */
+  {
+    const junk = [];
+    for (const r of ALL_ROUTES) {
+      await go(page, r);
+      await page.evaluate(() => { if (window.MQ.UI.modalOpen()) window.MQ.UI.closeModal(); });
+      const found = await page.evaluate(() => {
+        const t = document.querySelector('#screen').innerText || '';
+        return /\[object |undefined|NaN|\bnull\b/.test(t)
+          ? (t.match(/[^\n]*(\[object |undefined|NaN|null)[^\n]*/) || [''])[0].trim().slice(0, 70)
+          : null;
+      });
+      if (found) junk.push(r + ' → "' + found + '"');
+    }
+    ok(junk.length === 0, 'no screen renders a stringified object, undefined or NaN', junk.join('\n        '));
   }
 
   /* ============================================== overflow at 390 and 360 */

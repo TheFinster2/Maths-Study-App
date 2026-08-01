@@ -6,12 +6,12 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-001', mod: 'MS-S4', topic: 'Scatterplots', diff: 1,
     q: 'What does a scatterplot display?',
-    choices: ['The relationship between two numerical variables', 'The frequency of one variable', 'The proportion of each category', 'The five-number summary'], a: 0,
+    choices: ['The relationship between two numerical variables', 'The frequency of a single numerical variable in classes', 'The proportion of the data falling in each category', 'The five-number summary of a single numerical data set'], a: 0,
     why: 'Each point plots one observation\'s value on two numerical variables, so the pattern of points shows how they relate.' },
 
   { id: 's4-002', mod: 'MS-S4', topic: 'Scatterplots', diff: 2,
     q: 'On a scatterplot of hours studied against exam mark, which is the explanatory variable?',
-    choices: ['Hours studied, plotted on the horizontal axis', 'Exam mark, plotted on the horizontal axis', 'Hours studied, plotted on the vertical axis', 'Neither — they are interchangeable'], a: 0,
+    choices: ['Hours studied, plotted on the horizontal axis', 'Exam mark, plotted on the horizontal axis instead', 'Hours studied, plotted on the vertical axis instead', 'Neither — the two variables are interchangeable here'], a: 0,
     why: 'The explanatory (independent) variable goes on the horizontal axis and the response variable on the vertical. Here study hours are thought to explain the mark, not the reverse.' },
 
   { id: 's4-003', mod: 'MS-S4', topic: 'Correlation', diff: 1,
@@ -31,7 +31,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-006', mod: 'MS-S4', topic: 'Correlation', diff: 3,
     q: 'A scatterplot shows a clear strong CURVED pattern. What would r be?',
-    choices: ['Possibly near zero, because r only measures LINEAR association', 'Close to 1, because the pattern is strong', 'Exactly zero, because it is not a line', 'Undefined for curved data'], a: 0,
+    choices: ['Possibly near zero, because r only measures LINEAR association', 'Close to 1, because the pattern in the scatterplot is very strong', 'Exactly zero, because the relationship is not a straight line', 'Undefined, because r cannot be calculated for curved data'], a: 0,
     why: 'r measures how close the points are to a straight line. A strong non-linear relationship — a U-shape, for instance — can produce an r near zero even though the variables are clearly related.' },
 
   { id: 's4-007', mod: 'MS-S4', topic: "Pearson's r", diff: 2,
@@ -41,12 +41,12 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-008', mod: 'MS-S4', topic: "Pearson's r", diff: 3,
     q: 'Does a value of r closer to −1 indicate a weaker association than one closer to +1?',
-    choices: ['No — strength depends on |r|, so −0.95 is stronger than +0.6', 'Yes — negative values are always weaker', 'Yes — only positive r indicates association', 'It depends on the sample size'], a: 0,
+    choices: ['No — strength depends on |r|, so −0.95 is stronger than +0.6', 'Yes — a negative value of r is always the weaker of the two values', 'Yes — only a positive r indicates that any association exists', 'It depends entirely on the size of the sample that was collected'], a: 0,
     why: 'Strength comes from the absolute value. r = −0.95 describes a very strong (negative) association, stronger than r = +0.6.' },
 
   { id: 's4-009', mod: 'MS-S4', topic: 'Least-squares regression', diff: 2,
     q: 'What does the least-squares regression line minimise?',
-    choices: ['The sum of the squared vertical distances from the points', 'The number of points above the line', 'The horizontal distances from the points', 'The gradient of the line'], a: 0,
+    choices: ['The sum of the squared vertical distances from the points', 'The number of data points sitting above the fitted line drawn', 'The horizontal distances from the points across to the line', 'The gradient of the line drawn through the data points'], a: 0,
     why: 'It minimises \\Sigma(vertical residuals)^2. Squaring means large misses count much more than small ones, which is why outliers move the line.' },
 
   { id: 's4-010', mod: 'MS-S4', topic: 'Least-squares regression', diff: 2,
@@ -58,13 +58,13 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
   { id: 's4-011', mod: 'MS-S4', topic: 'Least-squares regression', diff: 2,
     stem: 'The least-squares line for exam mark against hours studied is y = 4.2x + 31.',
     q: 'What does the gradient of 4.2 mean?',
-    choices: ['Each extra hour of study predicts 4.2 more marks', 'A student who studies 4.2 hours scores zero', 'The average mark is 4.2', '4.2% of students improve'], a: 0,
+    choices: ['Each extra hour of study predicts 4.2 more marks', 'A student who studies for 4.2 hours will score zero', 'The average mark across the whole group surveyed is 4.2', 'About 4.2% of the students improved their exam marks'], a: 0,
     why: 'The gradient is the predicted change in y for a ONE-unit increase in x. The 31 is the predicted mark for zero hours.' },
 
   { id: 's4-012', mod: 'MS-S4', topic: 'Least-squares regression', diff: 2,
     stem: 'The least-squares line for exam mark against hours studied is y = 4.2x + 31.',
     q: 'What does the intercept of 31 represent?',
-    choices: ['The predicted mark for zero hours of study', 'The number of students surveyed', 'The average number of hours studied', 'The maximum possible mark'], a: 0,
+    choices: ['The predicted mark for zero hours of study', 'The number of students who took part in the survey', 'The average number of hours the whole group studied', 'The highest mark it was possible to score on the exam'], a: 0,
     why: 'The vertical intercept is the predicted y when x = 0. Whether that prediction is meaningful depends on whether x = 0 sits inside the data range.' },
 
   { id: 's4-013', mod: 'MS-S4', topic: 'Interpolation and extrapolation', diff: 2,
@@ -80,12 +80,12 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-015', mod: 'MS-S4', topic: 'Interpolation and extrapolation', diff: 3,
     q: 'Why is extrapolation risky even when r is very close to 1?',
-    choices: ['The relationship may not stay linear beyond the observed range', 'A high r means the data must be curved', 'r cannot be trusted with small samples', 'Extrapolation always inverts the gradient'], a: 0,
+    choices: ['The relationship may not stay linear beyond the observed range', 'A high value of r means that the underlying data must really be curved', 'r cannot be trusted at all when the sample size is small', 'Extrapolation always inverts the sign of the gradient found'], a: 0,
     why: 'A high r says the trend fits well WHERE THE DATA IS. Outside that range the relationship may bend, plateau or reverse, and the data cannot tell you which.' },
 
   { id: 's4-016', mod: 'MS-S4', topic: 'Causation', diff: 2,
     q: 'Ice cream sales and drowning deaths are strongly positively correlated. What is the most likely explanation?',
-    choices: ['A third variable — hot weather — affects both', 'Eating ice cream causes drowning', 'Drowning causes ice cream sales', 'The correlation must be a calculation error'], a: 0,
+    choices: ['A third variable — hot weather — affects both', 'Eating more ice cream directly causes the drownings', 'Drowning incidents somehow cause the ice cream sales', 'The correlation must simply be a calculation error'], a: 0,
     why: 'Hot weather independently raises both ice cream sales and swimming. That third variable is a confounding variable, and it is the classic illustration that correlation is not causation.' },
 
   { id: 's4-017', mod: 'MS-S4', topic: 'Causation', diff: 2,
@@ -111,7 +111,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-021', mod: 'MS-S4', topic: 'Correlation', diff: 3,
     q: 'Two variables have r = 0.95 in a sample of 4 observations. What is the concern?',
-    choices: ['With so few points, a high r can arise by chance', 'r cannot exceed 0.9 with 4 points', 'The sample is too large to be reliable', 'r should be recalculated as a percentage'], a: 0,
+    choices: ['With so few points, a high r can arise by chance', 'r can never exceed 0.9 when there are only 4 points', 'The sample is far too large for this to be reliable', 'r should have been recalculated as a percentage value'], a: 0,
     why: 'Very small samples produce high correlations easily — four points can look almost collinear by luck. Sample size matters as much as the value of r.' },
 
   { id: 's4-022', mod: 'MS-S4', topic: 'Scatterplots', diff: 2,
@@ -121,7 +121,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 's4-023', mod: 'MS-S4', topic: "Pearson's r", diff: 2,
     q: 'Does swapping which variable goes on which axis change r?',
-    choices: ['No — r is the same either way', 'Yes — r changes sign', 'Yes — r is inverted', 'Yes — r becomes undefined'], a: 0,
+    choices: ['No — r is the same either way', 'Yes — r changes sign completely', 'Yes — the value of r is inverted', 'Yes — r becomes undefined here'], a: 0,
     why: 'r is symmetric in the two variables. The LEAST-SQUARES LINE does change, because it minimises vertical distances, but r does not.' },
 
   { id: 's4-024', mod: 'MS-S4', topic: 'Least-squares regression', diff: 3,
@@ -133,11 +133,11 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
   { id: 's4-025', mod: 'MS-S4', topic: 'Correlation', diff: 3,
     stem: 'For the points (1,12), (2,15), (3,19), (4,22), (5,26), (6,28), r = 0.9971.',
     q: 'What does this tell you?',
-    choices: ['A very strong positive linear association', 'A moderate positive association', 'A very strong negative association', 'That x causes y'], a: 0,
+    choices: ['A very strong positive linear association', 'Only a moderate positive linear association', 'A very strong negative linear association', 'That x is definitely the cause of y here'], a: 0,
     why: 'r = 0.9971 is almost 1, so the points sit very close to a rising straight line. It says nothing at all about causation.' },
 
   { id: 's4-026', mod: 'MS-S4', topic: 'Scatterplots', diff: 2,
     q: 'Which of these would you NOT use a scatterplot for?',
-    choices: ['Comparing the frequency of favourite colours', 'Height against arm span', 'Rainfall against crop yield', 'Age against resting heart rate'], a: 0,
+    choices: ['Comparing the frequency of favourite colours', 'Height against arm span, measured for each student', 'Rainfall against crop yield, measured across farms', 'Age against resting heart rate for each person'], a: 0,
     why: 'Favourite colour is categorical, so there is nothing numerical to plot on an axis — a bar chart or sector graph suits that. The other three pair two numerical variables.' }
 ]);

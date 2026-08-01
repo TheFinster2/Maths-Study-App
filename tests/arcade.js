@@ -130,7 +130,19 @@ async function killModal(page) {
       });
       await page.waitForTimeout(45);
     }
-    await page.waitForTimeout(300);
+    /* The run must actually END. submitScore() and the whole finish() path
+       only execute on game over, so a bot that merely pokes at the board
+       never visits the code most likely to pay out by accident. break.js
+       proved this: an award() call added to finish() went unnoticed until
+       the test started closing the run. */
+    const ended = await page.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll('#screen .btn'))
+        .find(b => /^End( run)?$/i.test(b.textContent.trim()));
+      if (btn) { btn.click(); return true; }
+      return false;
+    });
+    ok(ended, name + ' can be ended, so finish() actually runs');
+    await page.waitForTimeout(400);
     await killModal(page);
   }
 

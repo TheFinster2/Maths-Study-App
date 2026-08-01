@@ -10,7 +10,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-001', mod: 'MS-F5', topic: 'Future value of an annuity', diff: 1,
     q: 'What is an annuity?',
-    choices: ['A series of equal payments made at equal intervals', 'A single lump-sum investment', 'A loan with no interest', 'A tax on investment income'], a: 0,
+    choices: ['A series of equal payments made at equal intervals', 'A single lump-sum investment that is left alone to grow', 'A loan that charges no interest at all over its term', 'A tax charged on the income from an investment'], a: 0,
     why: 'Superannuation contributions and loan repayments are both annuities. The equal payments at equal intervals are what make the interest factor tables work.' },
 
   { id: 'f5-002', mod: 'MS-F5', topic: 'Using annuity tables', diff: 2,
@@ -33,7 +33,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-005', mod: 'MS-F5', topic: 'Using annuity tables', diff: 2,
     q: 'In an annuity table, what do the rows and columns represent?',
-    choices: ['Rows are the number of periods, columns the rate per period', 'Rows are the rate per period, columns the number of years', 'Rows are the payment size, columns the term', 'Rows are the principal, columns the interest'], a: 0,
+    choices: ['Rows are the number of periods, columns the rate per period', 'Rows are the rate per period, columns the number of whole years', 'Rows are the size of the payment, columns the term in years', 'Rows are the principal borrowed, columns the interest rate'], a: 0,
     why: 'You locate the row for n periods and the column for the rate PER PERIOD, then read the factor at their intersection.' },
 
   { id: 'f5-006', mod: 'MS-F5', topic: 'Using annuity tables', diff: 3,
@@ -53,7 +53,7 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-009', mod: 'MS-F5', topic: 'Present value of an annuity', diff: 2,
     q: 'What does the present value of an annuity tell you?',
-    choices: ['What the future stream of payments is worth today', 'What the payments will total at the end', 'The interest earned over the term', 'The payment size needed each period'], a: 0,
+    choices: ['What the future stream of payments is worth today', 'What the payments will total at the end of the term', 'The interest earned over the whole term of the annuity', 'The size of the payment needed in each period'], a: 0,
     why: 'PV discounts every future payment back to today. For a loan, it is the amount that can be borrowed given a repayment.' },
 
   { id: 'f5-010', mod: 'MS-F5', topic: 'Superannuation', diff: 2,
@@ -80,12 +80,12 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-014', mod: 'MS-F5', topic: 'Loan repayment schedules', diff: 3,
     q: 'In a reducing-balance schedule, why does the final repayment often differ from the others?',
-    choices: ['It only needs to clear the remaining balance plus its interest', 'The interest rate changes at the end', 'The bank adds a closing fee', 'Rounding is applied only at the end'], a: 0,
+    choices: ['It only needs to clear the remaining balance plus its interest', 'The interest rate changes for the very last period of the loan', 'The bank adds a closing fee to the final repayment', 'Rounding is applied only at the end of the schedule'], a: 0,
     why: 'By the last period the outstanding balance is usually less than a full repayment, so the final payment is trimmed to exactly clear the debt.' },
 
   { id: 'f5-015', mod: 'MS-F5', topic: 'Loan repayment schedules', diff: 3,
     q: 'Why must interest be rounded to the cent EVERY period rather than once at the end?',
-    choices: ['Because the bank does, and the balances diverge otherwise', 'Because the interest rate is a rounded number', 'Because it makes the arithmetic easier', 'Because the tables are only given to 4 decimal places'], a: 0,
+    choices: ['Because the bank does, and the balances diverge otherwise', 'Because the interest rate is itself a rounded number', 'Because it makes the arithmetic easier to do by hand', 'Because the tables are only given to four decimal places'], a: 0,
     why: 'Each period\'s rounded interest becomes part of the next period\'s balance. Over 25 years, rounding once at the end gives a visibly different final balance from the bank\'s.' },
 
   { id: 'f5-016', mod: 'MS-F5', topic: 'Using annuity tables', diff: 3,
@@ -110,12 +110,12 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-020', mod: 'MS-F5', topic: 'Using annuity tables', diff: 2,
     q: 'Why is the FV factor for 1 period always exactly 1.0000?',
-    choices: ['The single payment is made at the end, so it earns no interest', 'The interest rate does not apply in period 1', 'The table starts counting at zero', 'Rounding makes it 1.0000'], a: 0,
+    choices: ['The single payment is made at the end, so it earns no interest', 'The interest rate simply does not apply during period 1', 'The table starts counting its periods from zero, not one', 'Rounding to four decimal places makes the factor 1.0000'], a: 0,
     why: 'In an ordinary annuity payments are made at the END of each period, so the one payment in a single-period annuity is deposited and immediately measured — no time to earn interest.' },
 
   { id: 'f5-021', mod: 'MS-F5', topic: 'Present value of an annuity', diff: 3,
     q: 'As the number of periods increases, what happens to the PRESENT value factor?',
-    choices: ['It rises but by smaller and smaller amounts', 'It rises at a steadily increasing rate', 'It falls towards zero', 'It stays constant'], a: 0,
+    choices: ['It rises but by smaller and smaller amounts', 'It rises at a steadily increasing rate throughout', 'It falls towards zero as the term goes on', 'It stays constant for the whole of the term'], a: 0,
     why: 'Each extra payment is discounted more heavily than the last, so it adds less to the total. The factor approaches \\frac{1}{r} as n grows — 20 at 5%, for instance.' },
 
   { id: 'f5-022', mod: 'MS-F5', topic: 'Loan repayment schedules', diff: 3,
@@ -126,11 +126,11 @@ window.MQ.QUESTIONS = (window.MQ.QUESTIONS || []).concat([
 
   { id: 'f5-023', mod: 'MS-F5', topic: 'Superannuation', diff: 3,
     q: 'What happens to the future value of a super fund if the contribution is doubled, all else equal?',
-    choices: ['It doubles, since FV is proportional to the contribution', 'It more than doubles, because of compounding', 'It rises by less than double', 'It depends on the interest rate'], a: 0,
+    choices: ['It doubles, since FV is proportional to the contribution', 'It more than doubles, because of the extra compounding', 'It rises by less than double over the same term', 'It depends on the interest rate that is being used'], a: 0,
     why: 'FV = a × factor, and the factor depends only on r and n. Doubling a doubles FV exactly. Doubling the TERM is what produces a more-than-proportional increase.' },
 
   { id: 'f5-024', mod: 'MS-F5', topic: 'Present value of an annuity', diff: 2,
     q: 'Two loans have the same repayment and rate, but one runs 10 years and the other 20. Which lets you borrow more?',
-    choices: ['The 20-year loan, because its PV factor is larger', 'The 10-year loan, because less interest accrues', 'They allow the same amount', 'It depends on the principal'], a: 0,
+    choices: ['The 20-year loan, because its PV factor is larger', 'The 10-year loan, because less interest accrues on it', 'They both allow exactly the same amount to be borrowed', 'It depends entirely on the principal being borrowed'], a: 0,
     why: 'A longer term has a larger PV factor, so the same repayment supports a bigger principal — but the total interest paid is much higher.' }
 ]);

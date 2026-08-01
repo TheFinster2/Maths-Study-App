@@ -245,7 +245,8 @@ window.MQ.Games = window.MQ.Games || {};
       var acc = pool.accuracy();
       State.bump('playSecs', Math.round((Date.now() - startedAt) / 1000));
       if (pool.wrong === 0) State.bump('perfect');
-      var res = UI.award({ xp: pool.xp, bonus: 120, coins: (found + used) * 7, accuracy: acc, mode: 'trek', node: scoreChip });
+      var res = UI.award({ xp: pool.xp, bonus: 120, coins: (found + used) * 7, accuracy: acc,
+        answered: pool.answered(), mode: 'trek', node: scoreChip });
       State.recordScore('trek', used);
       State.progressDaily('trek', found + used);
       UI.results({

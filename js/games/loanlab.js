@@ -240,7 +240,8 @@ window.MQ.Games = window.MQ.Games || {};
       var acc = pool.accuracy();
       State.bump('playSecs', Math.round((Date.now() - startedAt) / 1000));
       if (pool.wrong === 0 && passed === ROUNDS) State.bump('perfect');
-      var res = UI.award({ xp: pool.xp, bonus: 150, coins: passed * 22, accuracy: acc, mode: 'loanlab', node: scoreChip });
+      var res = UI.award({ xp: pool.xp, bonus: 150, coins: passed * 22, accuracy: acc,
+        answered: pool.answered(), mode: 'loanlab', node: scoreChip });
       State.recordScore('loanlab', passed);
       State.progressDaily('loanlab', passed);
       UI.results({

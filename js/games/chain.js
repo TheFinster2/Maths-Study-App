@@ -161,9 +161,10 @@ window.MQ.Games = window.MQ.Games || {};
         U.add(chainRow, U.el('.chip', { html: U.mathHtml(U.commas(task.from.value) + ' ' + task.from.unit) }));
         applied.forEach(function (f, i) {
           U.add(chainRow, U.el('button.chip.acc', {
+            html: '× ' + U.mathHtml(factorLabel(f)) + ' ✕',
             onclick: function () { if (locked) return; applied.splice(i, 1); Audio.play('tapSoft'); refresh(); },
             title: 'Remove this factor'
-          }, { html: '× ' + U.mathHtml(factorLabel(f)) + ' ✕' }));
+          }));
         });
 
         U.clear(answerHost);
@@ -224,6 +225,7 @@ window.MQ.Games = window.MQ.Games || {};
       var offered = relevant.length >= 4 ? relevant : FACTORS;
       offered.forEach(function (f) {
         U.add(palette, U.el('button.btn.sm', {
+          html: '× ' + U.mathHtml(factorLabel(f)),
           onclick: function () {
             if (locked) return;
             applied.push(f);
@@ -232,7 +234,7 @@ window.MQ.Games = window.MQ.Games || {};
             if (res.ok && Un.sameNames(res.syms, targetNames)) Audio.play('cancel');
             refresh();
           }
-        }, { html: '× ' + U.mathHtml(factorLabel(f)) }));
+        }));
       });
       refresh();
     }
@@ -254,7 +256,8 @@ window.MQ.Games = window.MQ.Games || {};
       var acc = pool.accuracy();
       State.bump('playSecs', Math.round((Date.now() - startedAt) / 1000));
       if (pool.wrong === 0 && solved === ROUNDS) State.bump('perfect');
-      var res = UI.award({ xp: pool.xp, bonus: 100, coins: solved * 9, accuracy: acc, mode: 'chain', node: scoreChip });
+      var res = UI.award({ xp: pool.xp, bonus: 100, coins: solved * 9, accuracy: acc,
+        answered: pool.answered(), mode: 'chain', node: scoreChip });
       State.recordScore('chain', solved);
       State.progressDaily('chain', solved);
       UI.results({

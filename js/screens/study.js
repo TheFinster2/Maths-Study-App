@@ -199,7 +199,8 @@ window.MQ.Screens = window.MQ.Screens || {};
          accuracy of however many cards were genuinely due and read. */
       var acc = deck.length ? paid / deck.length : 0;
       var res = UI.award({
-        xp: xp, bonus: 50, coins: paid * 5, accuracy: acc, mode: 'study', node: paidChip
+        xp: xp, bonus: 50, coins: paid * 5, accuracy: acc,
+        answered: deck.length, mode: 'study', node: paidChip
       });
       UI.results({
         title: 'Deck reviewed',

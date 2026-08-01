@@ -21,6 +21,12 @@ window.MQ = window.MQ || {};
      with length: 1200ms + 12ms/word, capped at 4s. */
   UI.MIN_READ_MS = 1200;
   UI.MIN_BONUS_ACCURACY = 0.5;
+  /* An accuracy gate alone is not enough: over a two-question run, ONE lucky
+     guess is 50% and clears it. Survival ends on the first wrong answer, so a
+     spam bot that fluked question 1 and died on question 2 collected the whole
+     completion bonus — 54 XP for guessing. A run that ended after two questions
+     has not completed anything, so the bonus needs a sample-size floor as well. */
+  UI.MIN_BONUS_ANSWERS = 5;
   UI.readMs = function (text) {
     if (!text) return UI.MIN_READ_MS;
     return U.clamp(UI.MIN_READ_MS + 12 * U.words(text), UI.MIN_READ_MS, 4000);
@@ -195,8 +201,13 @@ window.MQ = window.MQ || {};
     var base = Math.max(0, Math.round(o.xp || 0));
 
     var bonus = Math.max(0, Math.round(o.bonus || 0));
+    var answered = o.answered == null ? null : o.answered;
     if (bonus) {
-      if (acc < UI.MIN_BONUS_ACCURACY) bonus = 0;         // gate 1: withheld entirely
+      if (acc < UI.MIN_BONUS_ACCURACY) bonus = 0;         // gate 1a: withheld below 50%
+      /* gate 1b: and withheld on a run too short for that accuracy to mean
+         anything. Callers pass `answered`; a caller that forgets is treated as
+         a short run rather than trusted, so the safe default is no bonus. */
+      else if (answered == null || answered < UI.MIN_BONUS_ANSWERS) bonus = 0;
       else bonus = Math.round(bonus * acc);                // then scaled by accuracy
     }
 

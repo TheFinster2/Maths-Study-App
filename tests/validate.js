@@ -250,9 +250,55 @@ if (dollarQs) {
   console.log('  money questions where only the key is formatted to the cent: ' + (dollarPct * 100).toFixed(1) + '% of ' + dollarQs);
   ok(dollarPct <= 0.15, 'the cent-formatted option is not a tell (at or below 15%)');
 }
+/* And per TOPIC (§D1). A 32% average is easy to hit while one topic sits at
+   60%, and a student drilling that topic meets only the biased half. */
+{
+  const worst = [];
+  Bank.TOPICS.forEach(t => {
+    const band = QS.filter(q => q.mod === t.code);
+    if (band.length < 12) return;
+    let hit = 0;
+    band.forEach(q => {
+      const lens = q.choices.map(c => String(c).length);
+      const max = Math.max(...lens);
+      const winners = lens.filter(l => l === max).length;
+      if (lens[0] === max) hit += 1 / winners;
+    });
+    const pct = hit / band.length;
+    if (pct > 0.36) worst.push(t.code + ' ' + (pct * 100).toFixed(1) + '% of ' + band.length);
+  });
+  ok(worst.length === 0, 'no single topic scores above 36% on longest-option', worst.join('\n        '));
+}
+
 /* Position bias cannot exist — Bank.shuffleChoices randomises at runtime —
    but assert the stored convention holds so that stays true. */
 ok(QS.every(q => q.a === 0), 'every stored key is at index 0');
+
+/* ------------------------------------------------------- §D5, the working
+   states the answer. `a: 0` is a convention, not a proof — nothing above
+   would notice if a key quietly pointed at a distractor. Where the answer is
+   a bare number or amount, the worked solution has to arrive at that same
+   number, which ties the stored key to real arithmetic and doubles as a
+   promise to the student that the explanation actually explains THIS answer.
+   Prose answers are exempt: their numbers are incidental. */
+{
+  const BARE = /^-?\$?\d[\d,\s]*(?:\.\d+)?\s*(?:%|°|km\/h|m\/s|km|cm|mm|kg|mL|min|units|marks|m|g|t|L|h|s)?$/;
+  const flat = s => String(s).replace(/[\s,]/g, '').replace(/[−–—]/g, '-');
+  const orphans = [];
+  let checked = 0;
+  QS.forEach(q => {
+    if (!q.choices) return;
+    const key = String(q.choices[q.a]).trim();
+    if (!BARE.test(key)) return;
+    checked++;
+    const num = flat(key.match(/-?\$?\d[\d,\s]*(?:\.\d+)?/)[0]);
+    if (!flat(q.why || '').includes(num)) orphans.push(q.id + ' — key "' + key + '" never appears in the working');
+  });
+  console.log('  bare numeric keys cross-checked against their working: ' + checked);
+  ok(orphans.length === 0, 'every numeric answer is reached by its own worked solution (§D5)',
+     orphans.slice(0, 15).join('\n        '));
+  ok(checked > 200, 'the cross-check covers a real share of the bank (' + checked + ' questions)');
+}
 
 /* ================================================ 3. notation round-trip */
 head('3. Notation renderer round-trip (§8.1)');
