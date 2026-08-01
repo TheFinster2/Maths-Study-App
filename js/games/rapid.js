@@ -262,6 +262,7 @@ window.MQ.Games = window.MQ.Games || {};
 
       UI.results({
         title: reason === 'time' ? 'Time!' : reason === 'dead' ? 'Out of lives' : 'Run complete',
+        outcome: reason === 'dead' ? 'loss' : null,     // §H4
         accuracy: acc, rows: rows, backTo: opts.backTo || '/play',
         again: function () { UI.closeModal(); UI.go(UI.path()); UI.handleRoute(); },
         note: perfect ? 'Perfect run. That counts towards the weekly quest.' : opts.note

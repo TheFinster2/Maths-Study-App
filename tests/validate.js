@@ -274,6 +274,52 @@ if (dollarQs) {
    but assert the stored convention holds so that stays true. */
 ok(QS.every(q => q.a === 0), 'every stored key is at index 0');
 
+/* ------------------------------------------- §D2, near-duplicate questions
+   Compare BIGRAMS, not word sets. A unigram set cannot tell "increase by 15%"
+   from "decrease by 15%" — same words, opposite question — so it reports
+   false duplicates on exactly the pairs that make a good bank, and a
+   threshold loose enough to survive that noise stops catching anything. Word
+   ORDER carries the meaning, so pairs of adjacent words are the unit.
+
+   Three verbatim copies were sitting between the warm-up bank and the main
+   bank when this went in, which meant the "easier" tier was partly just the
+   same questions again. */
+{
+  const norm = q => ((q.stem || '') + ' ' + (q.q || '')).toLowerCase()
+    .replace(/\\[a-z]+/g, ' ').replace(/[^a-z0-9%$. ]/g, ' ').split(/\s+/).filter(Boolean);
+  const grams = w => {
+    const s = new Set();
+    for (let i = 0; i + 1 < w.length; i++) s.add(w[i] + ' ' + w[i + 1]);
+    return s;
+  };
+  const jaccard = (a, b) => {
+    let inter = 0;
+    a.forEach(x => { if (b.has(x)) inter++; });
+    const uni = a.size + b.size - inter;
+    return uni ? inter / uni : 0;
+  };
+  const prep = QS.map(q => ({ q, g: grams(norm(q)) }));
+  const dupes = [];
+  let compared = 0;
+  for (let i = 0; i < prep.length; i++) {
+    for (let j = i + 1; j < prep.length; j++) {
+      if (prep[i].q.mod !== prep[j].q.mod) continue;   // cross-topic echoes are fine
+      compared++;
+      const sim = jaccard(prep[i].g, prep[j].g);
+      /* 0.95 is near-verbatim. Legitimate template variants — same wording,
+         different numbers or the opposite ask — measure 0.75 to 0.89, and
+         those are good questions, not duplicates. */
+      if (sim >= 0.95) {
+        dupes.push(prep[i].q.id + ' / ' + prep[j].q.id + ' (' + sim.toFixed(2) + ') ' +
+                   String(prep[i].q.q).slice(0, 52));
+      }
+    }
+  }
+  console.log('  question pairs compared for near-duplication: ' + compared);
+  ok(dupes.length === 0, 'no two questions in a topic are near-verbatim copies (§D2)',
+     dupes.slice(0, 12).join('\n        '));
+}
+
 /* ------------------------------------------------------- §D5, the working
    states the answer. `a: 0` is a convention, not a proof — nothing above
    would notice if a key quietly pointed at a distractor. Where the answer is
@@ -688,6 +734,152 @@ SHOP.crates.forEach(cr => {
 });
 ok(shopBad.length === 0, shopBad.length + ' shop problems', shopBad.join('\n        '));
 
+/* --------------------------------------- §I, effort per purchase
+   Prices are meaningless as numbers. "1,800 Credits" says nothing about
+   whether a theme is a nice reward at the end of a week or a wall, and the
+   only way to find out has been for a student to grind into it. So state the
+   model, print the table, and bound it.
+
+   The model is one honest Topic Drill: 15 questions, 80% correct, about 20
+   seconds a question including reading the worked solution. That pays
+   round(12 × 6) = 72 Credits for roughly five minutes — a deliberately
+   CONSERVATIVE figure, since the bespoke modes pay two to three times as
+   much per minute. If the numbers are comfortable against Rapid Fire they
+   are comfortable everywhere.
+
+   I have NOT retuned the economy. The reference app's rebalance was a
+   response to their own student saying it felt slow; this bank is a
+   different size and this student has not said that. The table exists so
+   that if it ever does feel slow, the conversation starts from a number. */
+{
+  const PER_RUN_CREDITS = Math.round(15 * 0.8) * 6;      // 72
+  const RUN_MINUTES = 5;
+  const PER_HOUR = PER_RUN_CREDITS * (60 / RUN_MINUTES); // 864
+  console.log('  model: one 15-question drill at 80% = ' + PER_RUN_CREDITS +
+              ' Credits per ' + RUN_MINUTES + ' min (' + PER_HOUR + '/hour, the slowest mode)');
+
+  const items = []
+    .concat(SHOP.powerups.map(p => ({ what: 'power-up ' + p.k, cost: p.cost, lv: p.lv, kind: 'powerup' })))
+    .concat(SHOP.themes.filter(t => t.cost > 0).map(t => ({ what: 'theme ' + t.id, cost: t.cost, lv: t.lv, kind: 'theme' })))
+    .concat(SHOP.crates.map(c => ({ what: 'crate ' + c.id, cost: c.cost, lv: c.lv, kind: 'crate' })))
+    .concat(SHOP.tickets.map(t => ({ what: 'ticket ' + t.mins + 'min', cost: t.cost, lv: 1, kind: 'ticket' })))
+    .concat([{ what: 'avatar (dearest)', cost: Math.max(...SHOP.avatars.map(a => a.cost)), lv: 1, kind: 'avatar' }]);
+
+  items.forEach(it => { it.runs = it.cost / PER_RUN_CREDITS; it.hours = it.cost / PER_HOUR; });
+  items.sort((a, b) => a.hours - b.hours);
+  items.forEach(it => {
+    console.log('    ' + it.what.padEnd(20) + String(it.cost).padStart(5) + ' cr  ' +
+                it.runs.toFixed(1).padStart(5) + ' drills  ' + it.hours.toFixed(2).padStart(5) + ' h');
+  });
+
+  const dearest = items[items.length - 1];
+  const cheapest = items[0];
+  ok(cheapest.hours <= 0.25,
+     'something is buyable inside a quarter hour, so the shop is not a distant promise (' +
+     cheapest.what + ' at ' + cheapest.hours.toFixed(2) + ' h)');
+  ok(dearest.hours <= 4,
+     'nothing costs more than four hours of the SLOWEST mode (' + dearest.what + ' at ' +
+     dearest.hours.toFixed(2) + ' h)');
+
+  const powerups = items.filter(i => i.kind === 'powerup');
+  ok(Math.max(...powerups.map(p => p.hours)) <= 0.6,
+     'every power-up is inside about half an hour, so they are consumable rather than hoarded (worst ' +
+     Math.max(...powerups.map(p => p.hours)).toFixed(2) + ' h)');
+
+  /* The level gate and the price must not be two separate walls. Reaching a
+     level earns Credits on the way, so by the time an item unlocks it should
+     already be affordable from what that climb paid — otherwise the student
+     hits the unlock, is told "not enough Credits", and grinds a second time
+     for something they already qualified for.
+
+     The gate being the BINDING constraint is fine and intended: a level-30
+     theme is a reward for reaching level 30, and its price is a formality by
+     then. What must never happen is the reverse. */
+  const doubleWall = [];
+  const xpPerRun = 12 * 10 + 60;                       // same run, XP side
+  items.forEach(it => {
+    if (it.lv <= 1 || !State.cumulativeXp) return;
+    const runsToLevel = State.cumulativeXp(it.lv) / xpPerRun;
+    const creditsByThen = runsToLevel * PER_RUN_CREDITS;
+    it.share = it.cost / creditsByThen;
+    /* Measured in TIME, not as a ratio. At level 2 a student has earned about
+       50 Credits in total, so any price at all is several times that and a
+       ratio test just fails the whole early game. What actually matters is
+       how long the wait is: a shortfall of 250 Credits is twenty minutes, and
+       twenty minutes of wanting something is a reward loop, not a wall. */
+    it.shortfallRuns = Math.max(0, (it.cost - creditsByThen) / PER_RUN_CREDITS);
+    if (it.shortfallRuns > 6) {
+      doubleWall.push(it.what + ': unlocks at level ' + it.lv + ' having earned ~' +
+                      Math.round(creditsByThen) + ' cr, but costs ' + it.cost +
+                      ' — ' + it.shortfallRuns.toFixed(1) + ' more drills after unlocking');
+    }
+  });
+  const worstWait = Math.max(0, ...items.map(i => i.shortfallRuns || 0));
+  console.log('  longest wait between an item unlocking and affording it: ' +
+              worstWait.toFixed(1) + ' drills (~' + Math.round(worstWait * RUN_MINUTES) + ' min)');
+  ok(doubleWall.length === 0,
+     'unlocking an item is never followed by more than half an hour of saving for it',
+     doubleWall.join('\n        '));
+
+  /* And the shop must stay worth visiting: if everything is loose change by
+     mid-game there is nothing to save for. */
+  const gated = items.filter(i => i.lv > 1 && i.share != null);
+  ok(gated.some(i => i.share >= 0.02),
+     'at least one item still costs something real at the level it unlocks (dearest is ' +
+     Math.round(Math.max(...gated.map(i => i.share)) * 100) + '% of Credits earned by then)');
+}
+
+/* §D4 — content must be discovered, not hand-listed, and a shared bank must be
+   APPENDED to. A data file that assigns `window.MQ.CARDS = [...]` outright
+   silently erases anything an earlier-loading file put there: nothing throws,
+   no test fails, the deck is simply smaller. Every shared bank uses the
+   `(existing || []).concat([...])` idiom, and every data file must be wired
+   into both index.html and the precache — a file nobody loads is invisible,
+   and a file nobody caches breaks offline. */
+{
+  const dataDir = path.join(ROOT, 'js/data');
+  const files = fs.readdirSync(dataDir).filter(f => f.endsWith('.js'));
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const unloaded = [], uncached = [], clobbers = [];
+  files.forEach(f => {
+    const rel = 'js/data/' + f;
+    if (html.indexOf(rel) < 0) unloaded.push(rel + ' is not loaded by index.html');
+    if (swSrc.indexOf("'" + rel + "'") < 0) uncached.push(rel + ' is not precached');
+    const src = fs.readFileSync(path.join(dataDir, f), 'utf8');
+    const m = src.match(/^window\.MQ\.([A-Z_]+)\s*=\s*\[/m);
+    if (m) clobbers.push(rel + ' assigns MQ.' + m[1] + ' outright instead of appending to it');
+  });
+  ok(unloaded.length === 0, 'every data file is loaded by index.html', unloaded.join('\n        '));
+  ok(uncached.length === 0, 'every data file is in the precache', uncached.join('\n        '));
+  ok(clobbers.length === 0, 'no data file overwrites a shared bank (§D4)', clobbers.join('\n        '));
+  console.log('  ' + files.length + ' data files, all loaded, precached and appending');
+}
+
+/* §H2 — a hover rule that merely repeats the base background is a no-op for
+   plain buttons but outranks the variant class on specificity, so it repaints
+   .btn.pri flat while the text keeps its dark on-accent colour: dark on dark,
+   on every primary button, and on touch it sticks after a tap. This app is
+   touch-first and has no such rule; the check is here so adding one is a
+   deliberate act rather than an accident. Hover should add lift, not paint. */
+{
+  const hoverPaint = [];
+  const cssAll = fs.readFileSync(path.join(ROOT, 'css/styles.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = cssAll.match(/[^{}]+\{[^{}]*\}/g) || [];
+  rules.forEach(r => {
+    const sel = r.slice(0, r.indexOf('{'));
+    if (!/:hover/.test(sel) || !/\.btn/.test(sel)) return;
+    const body = r.slice(r.indexOf('{') + 1);
+    if (/(^|;)\s*background(-color)?\s*:/.test(body) || /(^|;)\s*color\s*:/.test(body)) {
+      hoverPaint.push(sel.trim() + ' repaints instead of lifting');
+    }
+  });
+  ok(hoverPaint.length === 0,
+     'no :hover rule repaints a button background or text colour (§H2)',
+     hoverPaint.join('\n        '));
+}
+
 /* ======================================= 11. anti-farm gates are in place */
 head('11. Anti-farm gates (§9.5)');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'js/core/ui.js'), 'utf8');
@@ -722,6 +914,42 @@ if (!fs.existsSync(swPath)) {
   const m = sw.match(/PRECACHE\s*=\s*\[([\s\S]*?)\]/);
   ok(!!m, 'sw.js declares a PRECACHE array');
   ok(/CACHE\s*=\s*['"][^'"]+['"]/.test(sw), 'sw.js declares a versioned CACHE name');
+
+  /* §E1 — a precached file changed without the version being bumped. Every
+     installed student keeps serving the old code, the fix in that commit can
+     never reach them, and nothing looks wrong: a dev reload goes to the
+     network, so the bug exists only for the people who already have the app.
+     Recompute the fingerprint rather than trusting the developer to remember. */
+  const { fingerprint } = require('./fingerprint.js');
+  const wantFp = fingerprint(sw);
+  const haveFp = (sw.match(/PRECACHE_FINGERPRINT\s*=\s*'([^']*)'/) || [])[1];
+  ok(!!haveFp, 'sw.js records a PRECACHE_FINGERPRINT');
+  ok(wantFp === haveFp,
+     'the precached files match the version they were fingerprinted at (§E1)',
+     'recorded ' + haveFp + ', actual ' + wantFp +
+     '\n        a precached file changed since the last bump — run: node tests/fingerprint.js');
+
+  /* §E2/§E3/§E6 — the update chain. Each of these is a silent failure: the
+     app keeps working, it just quietly serves last week's build. */
+  const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const cacheName = (sw.match(/CACHE\s*=\s*['"]([^'"]+)['"]/) || [])[1];
+  const buildName = (appSrc.match(/MQ\.BUILD\s*=\s*['"]([^'"]+)['"]/) || [])[1];
+  ok(!!buildName, 'app.js declares MQ.BUILD so Settings can show the running build');
+  ok(cacheName === buildName,
+     'the build name matches the service worker cache (' + buildName + ' vs ' + cacheName + ')');
+  ok(/updateViaCache:\s*'none'/.test(appSrc),
+     'the worker is registered with updateViaCache:none, or sw.js itself can be a day stale (§E3)');
+  ok(/if \(reg\.waiting\)/.test(appSrc) && appSrc.indexOf('if (reg.waiting)') < appSrc.indexOf('reg.update()'),
+     'reg.waiting is checked BEFORE update(), so an already-downloaded version is not missed (§E2)');
+  ok(/visibilitychange/.test(appSrc) && /30 \* 60 \* 1000/.test(appSrc),
+     'a resumed install re-checks for updates, throttled to half an hour (§E7)');
+  ok(/MQ\.forceRefresh\s*=/.test(appSrc) && /caches\.delete/.test(appSrc) && /unregister\(\)/.test(appSrc),
+     'a force refresh exists that drops caches and unregisters workers (§E5)');
+  ok(!/localStorage\.clear|removeItem/.test(appSrc.slice(appSrc.indexOf('MQ.forceRefresh'))),
+     'force refresh does not touch the save — it clears caches only');
+  const setSrc = fs.readFileSync(path.join(ROOT, 'js/screens/settings.js'), 'utf8');
+  ok(/MQ\.BUILD/.test(setSrc) && /Force refresh/.test(setSrc),
+     'Settings shows the build and offers the refresh (§E6)');
   if (m) {
     const listed = (m[1].match(/'[^']+'|"[^"]+"/g) || []).map(s => s.slice(1, -1));
     /* Everything listed must exist on disk. */
@@ -776,7 +1004,14 @@ ok(/prefers-reduced-motion/.test(css), 'the stylesheet respects prefers-reduced-
 const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
 ok(/hadController\s*=\s*!!navigator\.serviceWorker\.controller/.test(appSrc), 'app.js captures hadController before registering (§9.3)');
 ok(appSrc.indexOf('hadController') < appSrc.indexOf('serviceWorker.register'), 'hadController is captured BEFORE register() is called');
-ok(/if\s*\(!hadController\)\s*return/.test(appSrc), 'controllerchange is ignored on a first load (§9.3)');
+/* The first claim is ignored and the flag then LATCHES, so the next
+   controllerchange in the same session is treated as a real update. A plain
+   `if (!hadController) return;` reads correct and is not: a session that
+   started uncontrolled would suppress every update until the app was closed
+   (§E4). tests/update.js is what proves it end to end; this just keeps the
+   two halves from being separated by a later edit. */
+ok(/if\s*\(!hadController\)\s*\{[\s\S]{0,200}?hadController\s*=\s*true;[\s\S]{0,200}?return;/.test(appSrc),
+   'controllerchange is ignored on the first claim and latches for the next (§9.3, §E4)');
 /* §9.4 — both flush events. */
 ok(/visibilitychange/.test(appSrc) && /pagehide/.test(appSrc), 'State.flush() is wired to visibilitychange and pagehide (§9.4)');
 

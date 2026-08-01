@@ -100,6 +100,14 @@ window.MQ.Screens = window.MQ.Screens || {};
         d.fx = on; FX.enabled = on; State.emit();
         if (on) FX.confetti(24);
       }),
+      /* §G4 — this one has to reach the STYLESHEET, not just FX.enabled.
+         Turning it off used to leave every CSS transition running. */
+      toggle('Reduce animation', d.motion === false, function (on) {
+        d.motion = on ? false : true;
+        UI.applyMotion();
+        State.emit();
+      }),
+      U.el('.tiny.dim', 'Stops card flips, slides and screen movement. Particles are the setting above.'),
       toggle('Keyboard shortcuts', d.kbd !== false, function (on) { d.kbd = on; State.emit(); }),
       U.el('.tiny.dim', { style: { marginTop: '8px' } },
         'Keys: ' ),
@@ -127,6 +135,43 @@ window.MQ.Screens = window.MQ.Screens || {};
         line('Achievements', Object.keys(d.ach || {}).length + '/' + MQ.ACHIEVEMENTS.length)
       ])
     ]));
+
+    /* ------------------------------------------------- §E5/§E6 the build */
+    var cacheLine = line('Cache being served', 'checking…');
+    var buildCard = U.el('.card', [
+      U.el('strong', '🔄 App version'),
+      U.el('.tiny.dim', { style: { margin: '4px 0 8px' } },
+        'The app updates itself in the background. If something looks stale or a fix you expected is missing, compare these two lines — they should match.'),
+      U.el('.stack', [line('Build running', MQ.BUILD || 'unknown'), cacheLine]),
+      U.el('button.btn.wide', { style: { marginTop: '10px' }, onclick: forceRefresh }, '♻️ Force refresh'),
+      U.el('.tiny.dim', { style: { marginTop: '6px' } },
+        'Clears the offline cache and reloads from scratch. Your save, streak and progress are untouched — they live somewhere else.')
+    ]);
+    U.add(root, buildCard);
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (names) {
+        var v = cacheLine.querySelector('strong') || cacheLine.lastChild;
+        var txt = names.length ? names.join(', ') : 'none yet (offline mode not set up)';
+        if (v) v.textContent = txt;
+        if (names.length && MQ.BUILD && names.indexOf(MQ.BUILD) < 0) {
+          U.add(buildCard, U.el('.why.warn', 'These do not match, which means an update is downloaded but not in use yet. Force refresh will finish it.'));
+        }
+      }).catch(function () {});
+    } else {
+      var v0 = cacheLine.querySelector('strong');
+      if (v0) v0.textContent = 'not available on this browser';
+    }
+
+    function forceRefresh() {
+      UI.modal({
+        title: '♻️ Force refresh',
+        sub: 'This clears the offline cache and downloads the app again. Your save, XP, streak and flashcard schedule are stored separately and will not be touched. You need to be online.',
+        buttons: [
+          { label: 'Refresh now', pri: true, onclick: function () { UI.toast('Clearing the cache…', 'acc', 1500); MQ.forceRefresh(); } },
+          { label: 'Cancel' }
+        ]
+      });
+    }
 
     U.add(root, U.el('.card.tight', U.el('.row', [
       U.el('button.btn.sm.ghost', { onclick: function () { UI.go('/about'); } }, 'ℹ️ About'),
@@ -204,8 +249,12 @@ window.MQ.Screens = window.MQ.Screens || {};
                 UI.go('/');
                 UI.handleRoute();
               } catch (e) {
+                /* State.import throws a message that says which of the three
+                   things went wrong — bad JSON, wrong shape, or right shape
+                   but none of the fields. "Invalid save" leaves a student
+                   with nothing to try next. */
                 Audio.play('error');
-                UI.toast('That is not a valid NumberCrunch save', 'bad', 2800);
+                UI.toast(e && e.message ? e.message : 'That is not a valid NumberCrunch save', 'bad', 4000);
               }
             }
           },

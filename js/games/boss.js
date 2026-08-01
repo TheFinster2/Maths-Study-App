@@ -292,6 +292,7 @@ window.MQ.Games = window.MQ.Games || {};
 
       UI.results({
         title: win ? boss.face + ' ' + boss.nm + ' defeated' : boss.nm + ' wins',
+        outcome: win ? 'win' : 'loss',           // §H4 — reconcile it with the rank
         accuracy: acc,
         rows: rows,
         note: win

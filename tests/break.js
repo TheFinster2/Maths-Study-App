@@ -20,8 +20,27 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 
+const crypto = require('crypto');
+
 const ROOT = path.join(__dirname, '..');
 let fails = 0, checks = 0;
+
+/* Same computation as tests/fingerprint.js, but rooted at an arbitrary tree so
+   it can be applied to the mutated copy. */
+function fingerprintIn(root, swSrc) {
+  const m = swSrc.match(/PRECACHE\s*=\s*\[([\s\S]*?)\]/);
+  if (!m) return null;
+  const listed = (m[1].match(/'[^']+'|"[^"]+"/g) || []).map(s => s.slice(1, -1));
+  const h = crypto.createHash('sha256');
+  listed.slice().sort().forEach(rel => {
+    if (rel === './') return;
+    const p = path.join(root, rel);
+    h.update(rel + '\0');
+    h.update(fs.existsSync(p) ? fs.readFileSync(p) : Buffer.from('MISSING'));
+    h.update('\0');
+  });
+  return h.digest('hex').slice(0, 16);
+}
 
 function ok(cond, msg, detail) {
   checks++;
@@ -97,9 +116,17 @@ const MUTATIONS = [
     id: 'controllerchange-guard',
     what: 'the hadController check, so a first load reloads itself (§9.3)',
     file: 'js/app.js',
-    find: /if \(!hadController\) return;/,
+    find: /if \(!hadController\) \{\n        hadController = true;[^\n]*\n        return;[^\n]*\n      \}/,
     replace: '',
     test: 'tests/offline.js'
+  },
+  {
+    id: 'controllerchange-latch',
+    what: 'the latch, so a session that started uncontrolled never applies an update (§E4)',
+    file: 'js/app.js',
+    find: /hadController = true;(\s*\/\/ claimed for the first time)/,
+    replace: '',
+    test: 'tests/update.js'
   },
   {
     id: 'arcade-pays',
@@ -116,6 +143,71 @@ const MUTATIONS = [
     find: /if \(t\.diffMax < 3\) out = out\.filter\(function \(q\) \{ return q\.diff <= t\.diffMax; \}\);/,
     replace: '',
     test: 'tests/smoke.js'
+  },
+  {
+    id: 'object-object',
+    what: 'passing html as ATTRS in Conversion Panic, so every cell stringifies again',
+    file: 'js/games/panic.js',
+    /* Reproduce the bug, do not merely delete the fix: move html back to the
+       third argument, where U.el treats it as a CHILD and stringifies it. */
+    find: /html: U\.mathHtml\(opt\),\n        style: \{ minHeight: '48px' \},\n        onclick: function \(\) \{ answer\(opt\); \}\n      \}\)\);/,
+    replace: "style: { minHeight: '48px' },\n        onclick: function () { answer(opt); }\n      }, { html: U.mathHtml(opt) }));",
+    test: 'tests/smoke.js'
+  },
+  {
+    id: 'results-review',
+    what: 'the way back to the worked solution from the results modal (§H1)',
+    file: 'js/core/ui.js',
+    find: /if \(working\) buttons\.push\(\{ label: '📖 Review the working', onclick: review \}\);/,
+    replace: '',
+    test: 'tests/smoke.js'
+  },
+  {
+    id: 'rank-reconcile',
+    what: 'the line reconciling a cheerful title with a poor grade (§H4)',
+    file: 'js/core/ui.js',
+    find: /if \(spec\.outcome === 'win' && acc < 0\.7\) \{/,
+    replace: 'if (false) {',
+    test: 'tests/smoke.js'
+  },
+  {
+    id: 'motion-css',
+    what: 'the data-motion rules, so the in-app switch stops reaching CSS (§G4)',
+    file: 'css/styles.css',
+    find: /:root\[data-motion="off"\] \*,\n:root\[data-motion="off"\] \*::before,\n:root\[data-motion="off"\] \*::after \{[^}]*\}/,
+    replace: '/* removed */',
+    test: 'tests/smoke.js'
+  },
+  {
+    id: 'webkit-flip',
+    what: 'the -webkit- 3D properties, so Safari renders the card flat (§G3)',
+    file: 'css/styles.css',
+    find: /-webkit-perspective: 1000px; /,
+    replace: '',
+    test: 'tests/smoke.js'
+  },
+  {
+    id: 'palette-cache',
+    what: 'the palette cache, so every figure forces a style recalculation (§G1)',
+    file: 'js/core/draw.js',
+    find: /if \(paletteCache\) return paletteCache;/,
+    replace: '',
+    test: 'tests/perf.js'
+  },
+  {
+    id: 'stale-precache',
+    what: 'the version bump — change a precached file and leave CACHE alone (§E1)',
+    file: 'css/styles.css',
+    find: /^\/\* /,
+    replace: '/* a change that ships without a version bump\n/* ',
+    test: 'tests/validate.js',
+    /* Applied AFTER the copy is re-fingerprinted, so this is genuinely "the
+       file changed and the recorded fingerprint did not". */
+    after: function (dir) {
+      const p = path.join(dir, 'sw.js');
+      const s = fs.readFileSync(p, 'utf8');
+      fs.writeFileSync(p, s.replace(/PRECACHE_FINGERPRINT\s*=\s*'[^']*'/, "PRECACHE_FINGERPRINT = '0000000000000000'"));
+    }
   },
   {
     id: 'answer-index',
@@ -162,6 +254,20 @@ for (const m of MUTATIONS) {
     }
   }
 
+  /* Re-record the precache fingerprint in the COPY. Every mutation edits a
+     precached file, so without this the §E1 drift check fires for all of
+     them and validate.js would "catch" mutations it knows nothing about —
+     the exact false confidence this script exists to prevent. Re-recording
+     leaves the mutation as the only real difference. */
+  const swFile = path.join(dir, 'sw.js');
+  if (fs.existsSync(swFile)) {
+    const swSrc = fs.readFileSync(swFile, 'utf8');
+    const fp = fingerprintIn(dir, swSrc);
+    if (fp) fs.writeFileSync(swFile, swSrc.replace(/PRECACHE_FINGERPRINT\s*=\s*'[^']*'/, "PRECACHE_FINGERPRINT = '" + fp + "'"));
+  }
+  /* Mutations that target the fingerprint itself have to land after that. */
+  if (m.after) m.after(dir);
+
   /* Now the test must FAIL. */
   let exit = 0, out = '';
   try {
@@ -176,11 +282,18 @@ for (const m of MUTATIONS) {
     exit = e.status == null ? 1 : e.status;
     out = (e.stdout || '') + (e.stderr || '');
   }
-  const caught = exit !== 0;
-  const firstFail = (out.match(/^ +FAIL {2}.*$/m) || ['(no FAIL line)'])[0].trim();
-  ok(caught, '[' + m.id + '] ' + path.basename(m.test) + ' catches removing ' + m.what,
-     caught ? '' : 'the test still PASSED with the guard gone — it is not covering this');
-  if (caught) console.log('          → ' + firstFail.slice(0, 118));
+  /* Rail 3: a non-zero exit is not proof. A mutation can make the suite
+     CRASH — a throw, a hang, a timeout — and then "the test failed" says
+     nothing about whether any check covers the guard. Demand a reported FAIL
+     line, so we know a specific assertion noticed. */
+  const failLine = out.match(/^ +FAIL {2}.*$/m);
+  const caught = exit !== 0 && !!failLine;
+  const why = !failLine && exit !== 0
+    ? 'the suite exited ' + exit + ' but reported no FAIL — it crashed rather than caught this:\n        ' +
+      (out.trim().split('\n').filter(l => /Error|error:|at /.test(l))[0] || out.trim().slice(-160))
+    : 'the test still PASSED with the guard gone — it is not covering this';
+  ok(caught, '[' + m.id + '] ' + path.basename(m.test) + ' catches removing ' + m.what, caught ? '' : why);
+  if (caught) console.log('          → ' + failLine[0].trim().slice(0, 118));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

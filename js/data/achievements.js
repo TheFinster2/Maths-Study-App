@@ -11,7 +11,7 @@
    achievement that fired before the player had done anything.
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.ACHIEVEMENTS = [
+window.MQ.ACHIEVEMENTS = (window.MQ.ACHIEVEMENTS || []).concat([
   /* ------------------------------------------------------- volume: answered */
   { id: 'a-first',    ic: '👣', nm: 'First Steps',        ds: 'Answer your first question',      stat: 'answered', at: 1, coins: 10 },
   { id: 'a-ten',      ic: '🔟', nm: 'Warming Up',         ds: 'Answer 10 questions',             stat: 'answered', at: 10, coins: 15 },
@@ -120,4 +120,4 @@ window.MQ.ACHIEVEMENTS = [
   { id: 'z-arcade',   ic: '🕹️', nm: 'Time Wasted',        ds: 'Set a high score in all 3 arcade games', stat: 'hiscores', at: 3, coins: 80 },
   { id: 'z-nightmare', ic: '😈', nm: 'Nightmare Fuel',    ds: 'Finish a run on Nightmare difficulty',
     fn: function (st, d) { return d.difficulty === 'nightmare' && (d.stats.gamesFinished || 0) >= 1; }, coins: 200 }
-];
+]);

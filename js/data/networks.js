@@ -12,7 +12,7 @@ window.MQ = window.MQ || {};
 /* Activity-on-node projects. `pre` lists immediate predecessors; `dur` is in
    the project's own time unit. Every project must have at least one activity
    with no predecessors and one that nothing depends on. */
-window.MQ.PROJECTS = [
+window.MQ.PROJECTS = (window.MQ.PROJECTS || []).concat([
   { id: 'p-cafe', nm: 'Café fit-out', unit: 'days',
     ds: 'A small café refit. Everything waits on the plumbing.',
     activities: [
@@ -159,11 +159,11 @@ window.MQ.PROJECTS = [
       { id: 'G', nm: 'Wire inverter', dur: 1, pre: ['D', 'F'] },
       { id: 'H', nm: 'Commission', dur: 1, pre: ['B', 'G'] }
     ] }
-];
+]);
 
 /* Weighted undirected graphs for minimum spanning tree and shortest path.
    Coordinates are 0..1 fractions of the drawing area. */
-window.MQ.GRAPHS = [
+window.MQ.GRAPHS = (window.MQ.GRAPHS || []).concat([
   { id: 'g-towns', nm: 'Five towns', unit: 'km',
     ds: 'Connect every town with the least total road.',
     nodes: [{ id: 'A', x: 0.12, y: 0.22 }, { id: 'B', x: 0.5, y: 0.08 }, { id: 'C', x: 0.88, y: 0.3 },
@@ -218,4 +218,4 @@ window.MQ.GRAPHS = [
     edges: [{ a: 'S', b: 'A', w: 4 }, { a: 'S', b: 'B', w: 3 }, { a: 'A', b: 'C', w: 6 },
             { a: 'A', b: 'D', w: 5 }, { a: 'B', b: 'D', w: 7 }, { a: 'C', b: 'T', w: 4 },
             { a: 'D', b: 'T', w: 6 }, { a: 'C', b: 'D', w: 2 }] }
-];
+]);

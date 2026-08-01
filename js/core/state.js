@@ -58,6 +58,7 @@ window.MQ = window.MQ || {};
       difficulty: 'standard',
       qtier: 'mixed',                              // which questions you see (§ tier)
       sfx: true, fx: true, vol: 0.5, kbd: true,
+      motion: true,                                // false = reduce animation (§G4)
       xp: 0, coins: 0, ascensions: 0,
       streak: { count: 0, last: null, best: 0 },
       stats: {
@@ -65,7 +66,8 @@ window.MQ = window.MQ || {};
         xpEarned: 0, coinsEarned: 0, coinsSpent: 0, cardsReviewed: 0, cardsPaid: 0,
         bossWins: 0, perfect: 0, cratesOpened: 0, crunchSolved: 0, chainsDone: 0,
         pathsSolved: 0, labsPassed: 0, tablesRead: 0, pairsCleared: 0, daysActive: 1,
-        fastest: 0, questsDone: 0, dailiesDone: 0, gamesFinished: 0
+        fastest: 0, questsDone: 0, dailiesDone: 0, gamesFinished: 0,
+        sheetRuns: 0                              // runs where the sheet was opened (§C3)
       },
       topics: {},                                  // code -> {seen, right}
       q: {},                                       // question id -> {s, r, w, lw}
@@ -138,11 +140,37 @@ window.MQ = window.MQ || {};
     State.emit();
   };
   State.export = function () { return JSON.stringify(d, null, 2); };
+  /* An import replaces everything the student has, so it has to be certain
+     before it touches anything. `typeof [] === 'object'` is true, and so is
+     `typeof null === 'object'` — the old check let an array through, hydrate
+     filled it entirely with defaults, and a wrong clipboard paste silently
+     wiped the save. Validate first, assign last. */
+  var SAVE_KEYS = ['xp', 'coins', 'name', 'stats', 'streak', 'cards', 'ach', 'created', 'theme'];
   State.import = function (json) {
-    var parsed = JSON.parse(json);
-    if (!parsed || typeof parsed !== 'object') throw new Error('not a NumberCrunch save');
-    d = hydrate(parsed);
-    write(); State.emit();
+    var parsed;
+    try { parsed = JSON.parse(json); }
+    catch (e) { throw new Error('That is not valid JSON — copy the whole export, including the braces.'); }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('That is not a NumberCrunch save.');
+    }
+    var known = SAVE_KEYS.filter(function (k) {
+      return Object.prototype.hasOwnProperty.call(parsed, k);
+    });
+    if (!known.length) {
+      throw new Error('That JSON has none of the fields a NumberCrunch save has, so importing it would wipe your progress for nothing.');
+    }
+    /* hydrate() deep-merges against the current default shape (§F2), so a
+       save exported by an older build gains any new fields rather than
+       carrying holes into a screen that assumes they exist. */
+    var next = hydrate(parsed);
+    d = next;
+    /* §F1 — flush, do not just write. A debounced save may already be queued
+       from before the import; leaving it pending means an unrelated timer is
+       the last thing to touch the file. Cancel it and put the imported save
+       on disk now, so a reload one second later cannot lose it. */
+    State.flush();
+    State.emit();
+    State.flush();
     return true;
   };
 

@@ -6,7 +6,7 @@
    must be one of these codes — validate.js fails the build otherwise.
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.TOPICS = [
+window.MQ.TOPICS = (window.MQ.TOPICS || []).concat([
   /* ------------------------------------- Year 11 (common to Standard 1 & 2) */
   { code: 'MS-A1', nm: 'Formulae and Equations', yr: 11, ic: '🧮', strand: 'Algebra',
     subs: ['Substitution', 'Rearranging formulae', 'Blood alcohol content', 'Medication dosage', 'Linear equations'] },
@@ -42,4 +42,4 @@ window.MQ.TOPICS = [
     subs: ['Network terminology', 'Degree and connectedness', 'Weighted graphs', 'Minimum spanning trees', "Prim's algorithm", "Kruskal's algorithm", 'Shortest path', 'Eulerian and Hamiltonian'] },
   { code: 'MS-N2', nm: 'Critical Path Analysis', yr: 12, ic: '⏳', strand: 'Networks',
     subs: ['Activity charts', 'Network diagrams', 'Forward scanning', 'Backward scanning', 'Float time', 'The critical path', 'Minimum completion time'] }
-];
+]);

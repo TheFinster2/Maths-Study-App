@@ -14,10 +14,17 @@ window.MQ = window.MQ || {};
   var D = {};
 
   /* ------------------------------------------------------------- palette */
+  /* §G1 — getComputedStyle forces a style recalculation, and this is called
+     once per figure and once per confetti burst. The values only change when
+     the theme does, so cache them and let UI.applyTheme drop the cache. */
+  var paletteCache = null;
+  D.invalidatePalette = function () { paletteCache = null; };
+
   D.palette = function () {
+    if (paletteCache) return paletteCache;
     var cs = getComputedStyle(document.documentElement);
     function v(name, fb) { var s = cs.getPropertyValue(name).trim(); return s || fb; }
-    return {
+    paletteCache = {
       ink: v('--ink', '#e8eef7'),
       dim: v('--dim', '#93a2b8'),
       line: v('--line', '#2b3648'),
@@ -29,6 +36,7 @@ window.MQ = window.MQ || {};
       bad: v('--bad', '#ff6b6b'),
       warn: v('--warn', '#ffca3a')
     };
+    return paletteCache;
   };
 
   /* Make a themed canvas and give the caller a ready ctx in CSS-pixel space. */

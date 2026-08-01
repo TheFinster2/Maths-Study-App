@@ -4,7 +4,12 @@
    Notation uses the §6.1 mini-language (\frac, ^, \deg, \pi, sqrt()).
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.CARDS = [
+/* §D4 — append, never assign. A second card file that happened to sort
+   BEFORE this one would have its cards silently overwritten by a plain
+   assignment, and nothing would fail: the deck would just be smaller. The
+   question banks already use this idiom; validate.js now requires it of
+   every shared bank. */
+window.MQ.CARDS = (window.MQ.CARDS || []).concat([
   /* ------------------------------------------------- MS-M1 measurement (14) */
   { id: 'k-m1-01', mod: 'MS-M1', front: 'Area of a circle', back: 'A = \\pi r^2' },
   { id: 'k-m1-02', mod: 'MS-M1', front: 'Circumference of a circle', back: 'C = 2\\pi r = \\pi d' },
@@ -131,4 +136,4 @@ window.MQ.CARDS = [
   { id: 'k-n2-02', mod: 'MS-N2', front: 'Backward scanning finds', back: 'The latest start time for each activity without delaying the project.' },
   { id: 'k-n2-03', mod: 'MS-N2', front: 'Float time', back: 'Float = latest start time − earliest start time. It is how long an activity can slip without pushing the finish out.' },
   { id: 'k-n2-04', mod: 'MS-N2', front: 'The critical path', back: 'The longest path through the network. Every activity on it has zero float, so any delay there delays the whole project.' }
-];
+]);

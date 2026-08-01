@@ -5,7 +5,7 @@
    logic. Beat one to unlock the next.
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.BOSSES = [
+window.MQ.BOSSES = (window.MQ.BOSSES || []).concat([
   { id: 'taxman', nm: 'The Taxman', face: '🧾', lv: 8,
     mods: ['MS-F1'],
     ds: 'Payslips, brackets and the levy. Claims a deduction every third question.',
@@ -59,4 +59,4 @@ window.MQ.BOSSES = [
     gimmickDs: 'A 25-question gauntlet across the whole course, with three lives and no boss gimmick. Just the paper.',
     blurb: 'Three hours condensed into twenty-five questions.',
     reward: { xp: 6000, coins: 1500 } }
-];
+]);

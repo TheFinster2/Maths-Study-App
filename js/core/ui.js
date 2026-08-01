@@ -115,6 +115,29 @@ window.MQ = window.MQ || {};
   };
   UI.applyTheme = function (id) {
     document.documentElement.setAttribute('data-theme', id || State.data.theme || 'ledger');
+    if (window.MQ.Draw && window.MQ.Draw.invalidatePalette) window.MQ.Draw.invalidatePalette();
+  };
+
+  /* §H3 — publish the real height of the fixed chrome as CSS custom
+     properties. These are not constants: the safe-area inset changes them on
+     a notched phone and again on rotation, so anything positioned against
+     them with a hard-coded number slides underneath sooner or later.
+     Measure, publish, and let the stylesheet do the arithmetic. */
+  UI.measureChrome = function () {
+    var root = document.documentElement;
+    var nav = U.$('.nav'), hdr = U.$('.hdr');
+    if (nav) root.style.setProperty('--nav-h', Math.round(nav.getBoundingClientRect().height) + 'px');
+    if (hdr) root.style.setProperty('--topbar-h', Math.round(hdr.getBoundingClientRect().height) + 'px');
+  };
+
+  /* §G4 — the other half of the motion setting. FX.enabled stops particles
+     and confetti, but a CSS transition never asks JavaScript for permission,
+     so the toggle has to become a selector the stylesheet can see. The system
+     preference wins on its own via @media; this covers the student who wants
+     less movement without changing their whole phone. */
+  UI.applyMotion = function () {
+    var off = State.data.motion === false || U.reducedMotion();
+    document.documentElement.setAttribute('data-motion', off ? 'off' : 'on');
   };
 
   /* =============================================================== toasts */
@@ -305,8 +328,24 @@ window.MQ = window.MQ || {};
      The clock keeps running while it is open. Pausing it would turn the sheet
      into a free Time Freeze, and the header says so rather than leaving the
      student to discover it. */
+  /* §C3 — a latch, not a meter. It records that the sheet was opened during
+     the current run so the results can say so, and it is deliberately worth
+     ZERO XP.
+
+     The addendum suggested charging for it. I have not, and the reason is
+     the exam itself: NESA hands every Mathematics Standard 2 candidate the
+     same reference sheet. Looking a formula up is not a shortcut around the
+     course, it is the course — the skill being examined is knowing WHICH
+     formula and what to substitute. Charging XP would teach a habit that
+     costs marks in the room. Surfacing it is still useful: a student who
+     needed the sheet on nine of ten questions has found their next drill,
+     which is why the results say so and the reference screen keeps a count. */
+  UI.sheetUsed = false;
+  UI.resetSheetLatch = function () { UI.sheetUsed = false; };
+
   UI.formulaSheet = function (opts) {
     opts = opts || {};
+    UI.sheetUsed = true;
     var pages = (window.MQ.REFERENCE || []);
     var sheet = null;
     pages.forEach(function (p) { if (p.id === (opts.page || 'formulae')) sheet = p; });
@@ -392,6 +431,7 @@ window.MQ = window.MQ || {};
      forget it. Pass sheet:false only where a reference sheet makes no sense. */
   UI.gameShell = function (title, opts) {
     opts = opts || {};
+    UI.resetSheetLatch();                     // §C3 — one latch per run
     var root = U.$('#screen');
     var meta = U.el('.gmeta');
     var body = U.el('.stack');
@@ -458,6 +498,11 @@ window.MQ = window.MQ || {};
   UI.results = function (spec) {
     var acc = spec.accuracy == null ? 0 : spec.accuracy;
     var r = UI.rank(acc);
+    /* §C3 — report it, never charge for it. The exam supplies this sheet. */
+    if (UI.sheetUsed && spec.rows) {
+      spec.rows = spec.rows.concat([['Formula sheet', 'used — no XP cost']]);
+      State.bump('sheetRuns');
+    }
     var rows = U.el('.stack');
     (spec.rows || []).forEach(function (row) {
       U.add(rows, U.el('.spread', [
@@ -465,23 +510,62 @@ window.MQ = window.MQ || {};
         U.el('strong', { html: U.mathHtml(String(row[1])) })
       ]));
     });
-    setTimeout(function () {
-      Audio.play(acc >= 1 ? 'rankS' : acc >= 0.7 ? 'resultsIn' : 'gameOver');
-      if (acc >= 0.9) FX.confetti(70);
+    /* §H1 — the last worked solution is the most valuable thing on the screen,
+       and the results modal used to land on top of it 700ms later, right as
+       the student started reading. The run is over, so there is no clock to
+       protect: the modal offers a way back to the working, and reopens from a
+       button rather than making the student replay the run to see it again. */
+    var working = U.$('.gshell .why');
+    var reopenBtn = null;
+
+    /* §H4 — a triumphant title over a poor grade tells the student two
+       opposite things at once. A boss dies when its health runs out, which a
+       student can manage at 55% accuracy, and "Boss defeated" above a rank D
+       reads as a scoring bug. Say which one is the real result. */
+    var reconcile = null;
+    if (spec.outcome === 'win' && acc < 0.7) {
+      reconcile = 'You won on health, not on accuracy — ' + Math.round(acc * 100) +
+                  '% would not carry an exam paper. The grade above is the honest number.';
+    } else if (spec.outcome === 'loss' && acc >= 0.8) {
+      reconcile = 'The run ended early, but ' + Math.round(acc * 100) +
+                  '% is exam-standard accuracy. It was the clock or the lives, not the maths.';
+    }
+
+    function open() {
       var body = U.el('.stack', [
         U.el('.center', [
           U.el('.huge' + (acc >= 0.8 ? '.good' : acc >= 0.55 ? '.warn' : '.bad'), r.g),
           U.el('.sub', r.blurb)
         ]),
+        reconcile ? U.el('.why.warn', reconcile) : null,
         U.el('.hr'),
         rows,
         spec.note ? U.el('.why', { html: U.mathHtml(spec.note) }) : null
       ]);
       var buttons = [];
       if (spec.again) buttons.push({ label: '↻ Again', pri: true, onclick: spec.again });
+      if (working) buttons.push({ label: '📖 Review the working', onclick: review });
       (spec.extraButtons || []).forEach(function (b) { buttons.push(b); });
-      buttons.push({ label: 'Done', onclick: function () { UI.go(spec.backTo || '/play'); } });
+      buttons.push({ label: 'Done', onclick: function () { if (reopenBtn) reopenBtn.remove(); UI.go(spec.backTo || '/play'); } });
       UI.modal({ title: spec.title || 'Run complete', body: body, buttons: buttons, dismissable: false, silent: true });
+    }
+
+    function review() {
+      UI.closeModal();
+      if (!reopenBtn) {
+        reopenBtn = U.el('button.btn.pri.reopen', { onclick: function () { Audio.play('open'); open(); } }, 'Results →');
+        document.body.appendChild(reopenBtn);
+        UI.onLeave(function () { if (reopenBtn) { reopenBtn.remove(); reopenBtn = null; } });
+      }
+      working.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      working.classList.add('flash');
+      setTimeout(function () { working.classList.remove('flash'); }, 1400);
+    }
+
+    setTimeout(function () {
+      Audio.play(acc >= 1 ? 'rankS' : acc >= 0.7 ? 'resultsIn' : 'gameOver');
+      if (acc >= 0.9) FX.confetti(70);
+      open();
     }, spec.delay == null ? 700 : spec.delay);
   };
 
@@ -628,6 +712,10 @@ window.MQ = window.MQ || {};
   /* ---------------------------------------------------------------- init */
   UI.init = function () {
     UI.applyTheme();
+    UI.applyMotion();
+    UI.measureChrome();
+    window.addEventListener('resize', UI.measureChrome);
+    window.addEventListener('orientationchange', function () { setTimeout(UI.measureChrome, 120); });
     window.addEventListener('hashchange', UI.handleRoute);
     State.onChange(function () { UI.syncHeader(); });
     UI.syncHeader();

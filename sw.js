@@ -9,7 +9,19 @@
    Everything is relative so the app works from a GitHub Pages subpath
    (https://user.github.io/repo/) with no server configuration.
    ========================================================================== */
-const CACHE = 'numbercrunch-v2';
+const CACHE = 'numbercrunch-v3';
+
+/* §E1 — the fingerprint of everything PRECACHE covers, at the moment CACHE
+   was last bumped. Changing a precached file without bumping CACHE means
+   anyone already installed keeps serving the old code, and the fix in that
+   commit can never reach them — the app looks healthy and is simply a
+   version behind. Nothing about that failure is visible while developing,
+   because a dev reload bypasses the worker.
+
+   tests/validate.js recomputes this hash and fails when it drifts, which
+   turns "remember to bump the version" into something the machine checks.
+   Run `node tests/fingerprint.js` to update both lines together. */
+const PRECACHE_FINGERPRINT = 'c70ac96ee192df29';
 
 const PRECACHE = [
   './',

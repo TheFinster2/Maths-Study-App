@@ -6,12 +6,20 @@ window.MQ = window.MQ || {};
 window.MQ.Screens = window.MQ.Screens || {};
 (function () {
   'use strict';
-  var MQ = window.MQ, U = MQ.U, UI = MQ.UI, Audio = MQ.Audio;
+  var MQ = window.MQ, U = MQ.U, UI = MQ.UI, Audio = MQ.Audio, State = MQ.State;
 
   MQ.Screens.reference = function (root) {
     U.add(root, U.el('.card', [
       U.el('strong', '📖 Reference'),
-      U.el('.sub', 'Everything you are allowed to look up, and the traps that come with it. Works offline like the rest of the app.')
+      U.el('.sub', 'Everything you are allowed to look up, and the traps that come with it. Works offline like the rest of the app.'),
+      /* §C3 — the count is information, not a scold. NESA gives you this
+         sheet in the exam, so reaching for it costs nothing here either. */
+      U.el('.why', State.data.stats.sheetRuns
+        ? 'You have opened the sheet during ' + State.data.stats.sheetRuns + ' run' +
+          (State.data.stats.sheetRuns === 1 ? '' : 's') + '. That costs no XP and never will — ' +
+          'you get this exact sheet in the exam. The marks are in knowing which formula to reach for, ' +
+          'so if one topic keeps sending you here, that is the topic to drill.'
+        : 'Press 📄 or F during any run to pull this up mid-question. It costs no XP — you get the same sheet in the exam.')
     ]));
     var grid = U.el('.tiles.one');
     (MQ.REFERENCE || []).forEach(function (r) {

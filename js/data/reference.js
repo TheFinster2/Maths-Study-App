@@ -4,7 +4,7 @@
    Section kinds: 'text' | 'list' | 'table' | 'annuity' | 'note'
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.REFERENCE = [
+window.MQ.REFERENCE = (window.MQ.REFERENCE || []).concat([
   /* -------------------------------------------------------------- formulae */
   { id: 'formulae', nm: 'Formula sheet', ic: '📄',
     ds: 'Everything examinable, on one screen.',
@@ -237,4 +237,4 @@ window.MQ.REFERENCE = [
       { kind: 'note', h: 'Working out a time difference',
         text: 'Subtract the offsets. Sydney (UTC+10) and New York (UTC−5) differ by 10 − (−5) = 15 hours, with Sydney ahead. If the result crosses midnight, the date changes too.' }
     ] }
-];
+]);

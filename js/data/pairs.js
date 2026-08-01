@@ -3,7 +3,7 @@
    them into a 4×3 grid so no two rounds are identical.
    ========================================================================== */
 window.MQ = window.MQ || {};
-window.MQ.PAIR_SETS = [
+window.MQ.PAIR_SETS = (window.MQ.PAIR_SETS || []).concat([
   { id: 'ps-area', nm: 'Shape → area formula', mod: 'MS-M1',
     pairs: [
       ['Circle', 'A = \\pi r^2'],
@@ -123,4 +123,4 @@ window.MQ.PAIR_SETS = [
       ['Density', 'kg/m^3'],
       ['Pay rate', '$/h']
     ] }
-];
+]);

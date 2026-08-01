@@ -135,7 +135,7 @@ js/core/arcade.js       ticket economy
 js/games/*.js           one file per mode
 js/screens/*.js         one file per screen
 js/app.js               route registration and bootstrap
-tests/*.js              five test scripts, plain Node + Playwright
+tests/*.js              eight test scripts + a mutation harness, plain Node + Playwright
 ```
 
 Two conventions hold it together:
@@ -180,42 +180,72 @@ sh tests/run-all.sh
 
 | Script | Checks |
 |---|---|
-| `validate.js` | 83 content invariants — question shape, no duplicate ids, answer-length bias, notation round-trip, money-in-cents, annuity tables against the formula, network puzzles against a second implementation, 500 samples per generator, precache in sync with disk |
-| `smoke.js` | 47 checks — every screen and mode renders, horizontal overflow at 390 px and 360 px, shop purchase, crate, theme switch, reload persistence, keyboard play. Fails on any console error |
-| `exploit.js` | 14 checks — a spam bot that always picks option A, versus an honest bot that answers correctly at a human pace |
-| `arcade.js` | 25 checks — tickets charge, a broke player is refused, the clock only runs on screen, and XP/level/Credits are provably untouched |
+| `validate.js` | 117 content invariants — question shape, unique ids, per-topic answer-length bias, bigram near-duplicate detection, every numeric answer cross-checked against its own worked solution, notation round-trip, money-in-cents, annuity tables against the formula, network puzzles against a second implementation, 500 samples per generator, the shop's effort-per-purchase table, precache in sync with disk and with the recorded fingerprint |
+| `smoke.js` | 95 checks — every screen and mode renders, nothing prints `[object Object]`, horizontal overflow at 390 px and 360 px, the bulkiest questions keep their stem on screen, generated boards can't deal a trivial round, results modal and the way back to the working, save export/import through a reload, reduced animation reaching CSS. Fails on any console error |
+| `exploit.js` | 19 checks — a spam bot that always picks option A across every mode, a deterministic adversary on the grid, and an honest bot answering correctly at a human pace |
+| `arcade.js` | 28 checks — tickets charge, a broke player is refused, the clock only runs on screen, every run is played to completion, and XP/level/Credits are provably untouched |
 | `offline.js` | 23 checks — served from a **subpath** (what GitHub Pages looks like), then the network is cut and the server stopped |
+| `update.js` | 11 checks — installs one version, writes a new one to disk, and asserts an open install applies it *and* a cold launch afterwards gets it |
+| `perf.js` | 8 checks — interaction cost at 6× CPU throttling, which is roughly a mid-range phone |
+| `break.js` | 18 mutations — deletes each guard in turn and asserts the test that covers it now **fails** |
 
 Current results:
 
 ```
-validate  PASS — 83 checks
-smoke     PASS — 47 checks
-exploit   PASS — 14 checks
-arcade    PASS — 25 checks
-offline   PASS — 23 checks
+validate  PASS — 117 checks
+smoke     PASS —  95 checks
+exploit   PASS —  19 checks
+arcade    PASS —  28 checks
+offline   PASS —  23 checks
+update    PASS —  11 checks
+perf      PASS —   8 checks
+break     PASS —  18 guards proven load-bearing
 ```
 
-The spam bot earns **0 XP** in all nine modes it can reach and never gets past
-level 1. The honest bot earns 534–614 XP for a completed Topic Drill. Both
-numbers matter: every anti-cheat measure could plausibly break normal play, and
-the only way to know it has not is to measure both directions.
+`break.js` is the one worth explaining. Every other script here can pass while
+testing nothing: delete the fix, and if the test still goes green, that test was
+decoration. So `break.js` copies the tree, removes exactly one guard with a
+regex, checks that the patch matched and that the file still parses, and then
+requires the named test to report a failure. The first time it ran, **five of
+ten** tests turned out not to cover the thing they were named after. It has
+since caught a real service-worker bug that no other test could see.
+
+The spam bot earns **0 XP** in every mode it can reach and never gets past level
+1. The honest bot earns 520–550 XP for a completed Topic Drill. Both numbers
+matter: every anti-cheat measure could plausibly break normal play, and the only
+way to know it has not is to measure both directions.
 
 The answer-length bias check is worth calling out. Writing a thorough correct
 answer and three throwaway distractors makes the key guessable from length
-alone. Always picking the longest option currently scores **29.8%**, against
-25% by chance, and the build fails above 32%.
+alone. Always picking the longest option scores **21.1%**, against 25% by
+chance, and the build fails above 32% overall or 36% in any single topic. The
+per-topic limit is not redundant: the overall figure sat comfortably inside
+budget while MS-N1 was at 51.7%, MS-S4 at 48.8% and MS-F5 at 44.5%, so a student
+drilling one of those three topics could have done well on length alone. Fixing
+it meant rewriting the distractors of 38 conceptual questions to carry the same
+specificity as the key, which is the actual repair — a correct answer is often
+naturally the longest one, and the fix is better wrong answers, not a shorter
+right one.
 
 ---
 
 ## Deploying an update
 
-1. **Bump `CACHE` in `sw.js`.** Otherwise offline users keep serving the old
-   version forever.
+1. **Run `node tests/fingerprint.js`.** It bumps `CACHE` in `sw.js` and
+   `MQ.BUILD` in `js/app.js` together, and records a hash of every precached
+   file. Shipping a change without that bump leaves everyone who already has
+   the app serving the old code — and nothing looks wrong, because a developer
+   reload goes to the network. `validate.js` fails when the hash drifts, so
+   this is checked rather than remembered.
 2. Keep `PRECACHE` in sync with the files on disk — `validate.js` fails the
-   build if they drift, and cross-checks it against what `index.html` loads.
+   build if they drift, cross-checks it against what `index.html` loads, and
+   requires every `js/data` file to be in both.
 3. Run `sh tests/run-all.sh`.
 4. Push. GitHub Pages picks it up in about a minute.
+
+If a student is ever stuck on an old build: **Settings → App version** shows
+what is running next to what the worker is serving, with a Force refresh that
+drops every cache and worker and reloads. Their save is untouched.
 
 ---
 

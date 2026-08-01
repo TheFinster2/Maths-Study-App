@@ -418,6 +418,281 @@ async function overflow(page) {
   ok(pays.d0 < pays.d1, 'but less than a diff-1 question (' + pays.d0 + ' < ' + pays.d1 + ')');
   ok(pays.d3 > pays.d1, 'and harder questions pay more (' + pays.d3 + ' XP at diff 3)');
 
+  /* ============================================== §H5 — context stays visible
+     When an option list grows past the screen, the thing the choice depends on
+     scrolls out of view and the student is choosing from memory. Rather than
+     hope the bank never gets there, drive the six BULKIEST questions — most
+     table rows, longest stem, longest options — into a real run at 360px and
+     assert the question is still on screen with the last option reachable. */
+  head('Question stays readable at 360px (§H5)');
+  await page.setViewportSize({ width: 360, height: 780 });
+  const bulky = await page.evaluate(() => {
+    const Bank = window.MQ.Bank;
+    const score = q => (q.table ? q.table.rows.length * 30 + 60 : 0) + (q.figure ? 220 : 0) +
+      String(q.stem || '').length + String(q.q).length + q.choices.reduce((a, c) => a + String(c).length, 0);
+    return Bank.filter({ allTiers: true }).slice().sort((a, b) => score(b) - score(a)).slice(0, 6).map(q => q.id);
+  });
+  const lostContext = [];
+  for (const id of bulky) {
+    await page.evaluate(qid => {
+      const Bank = window.MQ.Bank, UI = window.MQ.UI;
+      const q = Bank.filter({ allTiers: true }).find(x => x.id === qid);
+      UI.go('/play'); UI.handleRoute();
+      window.MQ.Games.quiz({
+        title: 'probe', mode: 'rapid', limit: 1, backTo: '/play', daily: false,
+        supply: function () { return Bank.shuffleChoices(q); }
+      });
+    }, id);
+    await page.waitForTimeout(220);
+    const m = await page.evaluate(() => {
+      const q = document.querySelector('#screen .qtext');
+      const choices = Array.from(document.querySelectorAll('#screen .choice'));
+      if (!q || !choices.length) return null;
+      const last = choices[choices.length - 1].getBoundingClientRect();
+      const qr = q.getBoundingClientRect();
+      return {
+        qVisibleWithLastOption: qr.top >= -1 && last.bottom <= window.innerHeight + 1,
+        scrolls: document.documentElement.scrollHeight > window.innerHeight + 2,
+        qTop: Math.round(qr.top), lastBottom: Math.round(last.bottom), winH: window.innerHeight
+      };
+    });
+    if (!m) { lostContext.push(id + ': did not render'); continue; }
+    /* Either everything fits, or the page scrolls — and if it scrolls, the
+       question must be sticky enough to still be readable at the options. */
+    if (!m.qVisibleWithLastOption) {
+      lostContext.push(id + ': question at ' + m.qTop + ', last option ends at ' + m.lastBottom + ' of ' + m.winH);
+    }
+    await page.evaluate(() => { if (window.MQ.UI.modalOpen()) window.MQ.UI.closeModal(); });
+  }
+  ok(lostContext.length === 0,
+     'the bulkiest questions keep the stem on screen alongside every option (§H5)',
+     lostContext.join('\n        '));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go(page, '/play');
+
+  /* ============================ §C4 — a draw must never be accidentally easy */
+  head('Generated boards cannot deal a trivial round (§C4)');
+  const boards = await page.evaluate(() => {
+    const G = window.MQ.Games, U = window.MQ.U;
+    const out = { authored: [], deals: [], worstShare: 0, worstBoard: null };
+    (G.panicBoards || []).forEach(b => {
+      /* Authored: every option must be somebody's answer, or it is a dead
+         distractor that a student learns to ignore. */
+      const answers = {};
+      b.items.forEach(it => { answers[it[1]] = (answers[it[1]] || 0) + 1; });
+      const dead = b.options.filter(o => !answers[o]);
+      if (dead.length) out.authored.push(b.id + ' has options nothing answers to: ' + dead.join(', '));
+      if (b.options.length < 6) out.authored.push(b.id + ' has only ' + b.options.length + ' options');
+      /* Dealt: 400 samples, worst single-answer share of the grid. */
+      for (let i = 0; i < 400; i++) {
+        const pick = G.panicSample(b, G.panicCells);
+        const c = {};
+        let most = 0, distinct = 0;
+        pick.forEach(it => {
+          if (!c[it[1]]) distinct++;
+          c[it[1]] = (c[it[1]] || 0) + 1;
+          if (c[it[1]] > most) most = c[it[1]];
+        });
+        const share = most / pick.length;
+        if (share > out.worstShare) { out.worstShare = share; out.worstBoard = b.id; }
+        if (distinct < 4) out.deals.push(b.id + ' dealt only ' + distinct + ' distinct answers');
+      }
+    });
+    return out;
+  });
+  ok(boards.authored.length === 0, 'every board option is the answer to something', boards.authored.join('\n        '));
+  ok(boards.deals.length === 0, 'no deal collapses to fewer than 4 distinct answers', boards.deals.slice(0, 5).join('\n        '));
+  ok(boards.worstShare <= 0.34, 'no single answer covers more than a third of a dealt grid (worst: ' +
+     Math.round(boards.worstShare * 100) + '% on ' + boards.worstBoard + ')');
+
+  const disp = await page.evaluate(() => {
+    /* Read the Display builds its options procedurally, and formatting is
+       applied AFTER deduplication — so two values a hundredth apart used to
+       render as the same label. 600 draws, checking what is on screen. */
+    const Calc = window.MQ.Calc;
+    const bad = [];
+    for (let i = 0; i < 600; i++) {
+      const p = window.MQ.Games.displayProblem ? window.MQ.Games.displayProblem() : null;
+      if (!p || !p.choices) continue;
+      const seen = new Set(p.choices.map(c => String(c)));
+      if (seen.size !== p.choices.length) bad.push(p.q + ' → ' + p.choices.join(' | '));
+    }
+    return { bad: bad, ran: !!window.MQ.Games.displayProblem };
+  });
+  ok(disp.ran, 'Read the Display exposes its problem builder for testing');
+  ok(disp.bad.length === 0, 'no Read the Display draw shows a duplicated option', disp.bad.slice(0, 5).join('\n        '));
+
+  /* ==================================== results modal: §H1 and §H4 */
+  head('Results modal');
+  await go(page, '/game/rapid');
+  await page.waitForSelector('.choice', { timeout: 6000 });
+  await page.waitForTimeout(1400);
+  /* Answer one question so a worked solution is on screen, then end the run
+     from underneath it — the exact moment §H1 is about. */
+  await page.evaluate(() => { const b = document.querySelector('#screen .choice'); if (b) b.click(); });
+  await page.waitForTimeout(300);
+  const hadWorking = await page.evaluate(() => !!document.querySelector('.gshell .why'));
+  ok(hadWorking, 'a worked solution is on screen after answering');
+  await page.evaluate(() => {
+    window.MQ.UI.results({
+      title: 'Run complete', accuracy: 0.6, rows: [['Correct', '3 / 5']],
+      backTo: '/play', delay: 0
+    });
+  });
+  await page.waitForTimeout(300);
+  const reviewBtn = page.locator('#modalRoot .btn', { hasText: 'Review the working' }).first();
+  ok(await reviewBtn.count() > 0, 'the results modal offers a way back to the working (§H1)');
+  await reviewBtn.click();
+  await page.waitForTimeout(300);
+  const afterReview = await page.evaluate(() => ({
+    closed: document.getElementById('modalRoot').hidden,
+    visible: !!document.querySelector('.gshell .why'),
+    reopen: !!document.querySelector('.btn.reopen')
+  }));
+  ok(afterReview.closed && afterReview.visible, 'it closes the modal and leaves the solution readable');
+  ok(afterReview.reopen, 'and leaves a button to get the results back');
+  /* §H3 — and it must not sit on top of the fixed nav bar. */
+  const clearance = await page.evaluate(() => {
+    const b = document.querySelector('.btn.reopen').getBoundingClientRect();
+    const n = document.querySelector('.nav').getBoundingClientRect();
+    return { gap: Math.round(n.top - b.bottom), navH: Math.round(n.height),
+             prop: getComputedStyle(document.documentElement).getPropertyValue('--nav-h').trim() };
+  });
+  ok(clearance.gap >= 0, 'it clears the fixed nav bar rather than sitting on it (§H3, gap ' + clearance.gap + 'px)');
+  ok(parseInt(clearance.prop, 10) === clearance.navH,
+     '--nav-h is measured from the real bar, not hard-coded (' + clearance.prop + ' vs ' + clearance.navH + 'px)');
+  await page.evaluate(() => document.querySelector('.btn.reopen').click());
+  await page.waitForTimeout(250);
+  ok(await page.evaluate(() => !!document.querySelector('#modalRoot .modal-box')), 'the results reopen');
+  await page.evaluate(() => window.MQ.UI.closeModal());
+
+  /* §H4 — a win that is not an exam-standard performance must say so. */
+  const recon = await page.evaluate(async () => {
+    const UI = window.MQ.UI;
+    function grab(spec) {
+      UI.results(Object.assign({ rows: [], backTo: '/play', delay: 0 }, spec));
+      return new Promise(r => setTimeout(() => {
+        const t = document.querySelector('#modalRoot').innerText;
+        UI.closeModal();
+        setTimeout(() => r(t), 60);
+      }, 120));
+    }
+    const lowWin = await grab({ title: 'Boss defeated', outcome: 'win', accuracy: 0.55 });
+    const goodWin = await grab({ title: 'Boss defeated', outcome: 'win', accuracy: 0.95 });
+    const goodLoss = await grab({ title: 'Out of lives', outcome: 'loss', accuracy: 0.9 });
+    return { lowWin: lowWin, goodWin: goodWin, goodLoss: goodLoss };
+  });
+  ok(/won on health, not on accuracy/i.test(recon.lowWin),
+     'a win below 70% is reconciled with the rank it earned (§H4)');
+  ok(!/won on health/i.test(recon.goodWin), 'a genuine win is not lectured at');
+  ok(/exam-standard accuracy/i.test(recon.goodLoss), 'a strong run that ran out of lives is credited');
+
+  /* ================== §F — export/import, all the way to a reload */
+  head('Save export and import (§F)');
+  await go(page, '/settings');
+  const roundTrip = await page.evaluate(() => {
+    const State = window.MQ.State;
+    State.data.coins = 3131;
+    State.data.name = 'BeforeExport';
+    State.data.xp = 4242;
+    State.flush();
+    const json = State.export();
+    /* Mutate it the way a student moving devices would not, but a corrupted
+       clipboard paste absolutely might — then a legitimate edit. */
+    const obj = JSON.parse(json);
+    obj.coins = 9911;
+    obj.name = 'AfterImport';
+    return { json: JSON.stringify(obj), before: State.data.coins };
+  });
+  const imported = await page.evaluate(j => {
+    const State = window.MQ.State;
+    State.import(j);
+    State.flush();
+    return { coins: State.data.coins, name: State.data.name, xp: State.data.xp };
+  }, roundTrip.json);
+  ok(imported.coins === 9911 && imported.name === 'AfterImport',
+     'an imported save replaces the live one (' + imported.coins + ', ' + imported.name + ')');
+  ok(imported.xp === 4242, 'fields the import did not touch survive');
+
+  /* The half that was never covered: it has to survive the RELOAD. An import
+     that only updates the in-memory object looks perfect until the student
+     closes the app, and then their transfer is silently gone. */
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.MQ && window.MQ.State, { timeout: 10000 });
+  await page.evaluate(() => { if (window.MQ.UI.modalOpen()) window.MQ.UI.closeModal(); });
+  const afterImportReload = await page.evaluate(() => ({
+    coins: window.MQ.State.data.coins,
+    name: window.MQ.State.data.name,
+    xp: window.MQ.State.data.xp,
+    level: window.MQ.State.level()
+  }));
+  ok(afterImportReload.coins === 9911 && afterImportReload.name === 'AfterImport',
+     'and it is still there after a reload (' + afterImportReload.coins + ', ' + afterImportReload.name + ')');
+  ok(afterImportReload.xp === 4242 && afterImportReload.level >= 1, 'the imported save rehydrates into a working state');
+
+  /* Junk must be refused without wrecking the save that is already there. */
+  const junkImport = await page.evaluate(() => {
+    const State = window.MQ.State;
+    const keep = State.data.coins;
+    const results = [];
+    ['', 'not json at all', '[]', 'null', '{"coins":', '42'].forEach(bad => {
+      let threw = false;
+      try { State.import(bad); } catch (e) { threw = true; }
+      results.push({ input: bad.slice(0, 12), threw: threw, coins: State.data.coins });
+    });
+    return { results: results, keep: keep, now: State.data.coins };
+  });
+  ok(junkImport.results.every(r => r.threw), 'every malformed save is rejected',
+     junkImport.results.filter(r => !r.threw).map(r => JSON.stringify(r)).join('\n        '));
+  ok(junkImport.now === junkImport.keep,
+     'a rejected import leaves the existing save untouched (' + junkImport.keep + ' → ' + junkImport.now + ')');
+
+  /* An import from a partial save must fill in what is missing rather than
+     leave the app with holes in State.data. */
+  const partial = await page.evaluate(() => {
+    const State = window.MQ.State;
+    State.import(JSON.stringify({ coins: 55, xp: 100 }));
+    const d = State.data;
+    return {
+      coins: d.coins, hasStats: !!(d.stats && typeof d.stats.answered === 'number'),
+      hasStreak: !!(d.streak && typeof d.streak.count === 'number'),
+      tier: d.qtier, theme: d.theme, cards: !!d.cards, ach: !!d.ach
+    };
+  });
+  ok(partial.coins === 55, 'a partial save imports the fields it does have');
+  ok(partial.hasStats && partial.hasStreak && partial.cards && partial.ach && !!partial.tier && !!partial.theme,
+     'and every missing field is filled with a default rather than left undefined',
+     JSON.stringify(partial));
+
+  await page.evaluate(() => window.MQ.State.reset());
+
+  /* ============================================ §G4 motion reaches the CSS */
+  head('Reduce animation (§G4)');
+  const motion = await page.evaluate(() => {
+    const State = window.MQ.State, UI = window.MQ.UI;
+    State.data.motion = false; UI.applyMotion();
+    const off = document.documentElement.getAttribute('data-motion');
+    /* Measure something the blanket rule is the ONLY cover for. A .flip
+       .inner has its own data-motion override, so it would read 0s even if
+       the sweeping rule were gone and the rest of the app kept animating. */
+    const probe = document.createElement('div');
+    probe.className = 'bossface';
+    document.body.appendChild(probe);
+    const dur = getComputedStyle(probe).transitionDuration;
+    probe.remove();
+    State.data.motion = true; UI.applyMotion();
+    return { off: off, on: document.documentElement.getAttribute('data-motion'), dur: dur };
+  });
+  ok(motion.off === 'off', 'turning it on stamps data-motion="off" on the root');
+  ok(motion.on === 'on', 'turning it off stamps data-motion="on"');
+  ok(parseFloat(motion.dur) < 0.01, 'and the stylesheet actually stops the transition (' + motion.dur + ')');
+
+  /* §G3 — the 3D card flip needs -webkit- or Safari renders it flat. */
+  const css = fs.readFileSync(path.join(ROOT, 'css', 'styles.css'), 'utf8');
+  ok(/-webkit-perspective/.test(css) && /-webkit-transform-style:\s*preserve-3d/.test(css) &&
+     /-webkit-backface-visibility:\s*hidden/.test(css) && /\.flip \.back[\s\S]{0,120}-webkit-transform/.test(css),
+     'the card flip carries the -webkit- prefixes Safari still needs (§G3)');
+
   /* ================================================== console must be clean */
   head('Console');
   ok(errors.length === 0, 'no console errors during the whole run',

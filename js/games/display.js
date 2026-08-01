@@ -27,16 +27,32 @@ window.MQ.Games = window.MQ.Games || {};
   function pickN(rnd, arr, n) { return U.seededShuffle(arr, rnd).slice(0, n); }
   /* Build four options: the key first, then three specific misreadings.
      Duplicates are replaced by a nearby value so the set always has 4. */
+  /* §C4 — deduplicate on what the student SEES, not on the raw number.
+     The old version separated the values and then formatted them, so two
+     options a hundredth apart rendered as the same string and the question
+     arrived with a visible duplicate — which eliminates a distractor for
+     free and occasionally shows the key twice. Format first, compare the
+     strings, and push the value further until the label is distinct. */
   function options(key, wrongs, fmt) {
-    var out = [key];
+    var f = fmt || function (v) { return String(U.round(v, 2)); };
+    var out = [key], seen = { };
+    seen[f(key)] = 1;
+    var step = Math.max(1, Math.abs(key) * 0.05);
     wrongs.forEach(function (w) {
-      var v = w;
-      var guard = 0;
-      while (out.some(function (o) { return Math.abs(o - v) < 1e-9; }) && guard++ < 20) v += (v >= key ? 1 : -1);
+      var v = w, guard = 0;
+      while (seen[f(v)] && guard++ < 40) v += (v >= key ? step : -step);
+      seen[f(v)] = 1;
       out.push(v);
     });
-    while (out.length < 4) out.push(key + out.length * 3 + 1);
-    return out.slice(0, 4).map(fmt || function (v) { return String(U.round(v, 2)); });
+    var pad = 1;
+    while (out.length < 4) {
+      var v2 = key + pad * step * 3;
+      while (seen[f(v2)] && pad++ < 40) v2 = key + pad * step * 3;
+      seen[f(v2)] = 1;
+      out.push(v2);
+      pad++;
+    }
+    return out.slice(0, 4).map(f);
   }
 
   /* ============================================================ generators */
@@ -268,6 +284,14 @@ window.MQ.Games = window.MQ.Games || {};
   ];
 
   /* --------------------------------------------------------------- the mode */
+  /* Exposed so smoke.js can sample hundreds of draws and check what the
+     student would actually SEE (§C4) — a duplicated option label eliminates a
+     distractor for free, and that only shows up in bulk. */
+  MQ.Games.displayProblem = function (seed) {
+    var rnd = U.seededRandom(seed == null ? 'probe|' + Math.random() : String(seed));
+    return U.pick(KINDS)(rnd);
+  };
+
   MQ.Games.display = function () {
     var n = 0;
     MQ.Games.quiz({

@@ -99,9 +99,33 @@ window.MQ.Games = window.MQ.Games || {};
   MQ.Games.panicBoards = BOARDS;
   MQ.Games.panicCells = CELLS;
 
+  /* §C4 — a board is authored with its answers spread across the option pool,
+     but the 9 items DEALT are a random sample, and a sample can undo that. If
+     six of nine prompts happen to share an answer, one option covers most of
+     the grid and a guesser cleans up. Resample until the deal is spread, and
+     fall back to the plain sample rather than looping forever. */
+  MQ.Games.panicSample = function (board, cells) {
+    var n = Math.min(cells, board.items.length);
+    var want = Math.min(n, board.options.length, Math.max(4, Math.ceil(n * 0.6)));
+    var best = null, bestSpread = -1;
+    for (var attempt = 0; attempt < 24; attempt++) {
+      var pick = U.sample(board.items, n);
+      var seen = {}, spread = 0, most = 0, counts = {};
+      pick.forEach(function (it) {
+        if (!seen[it[1]]) { seen[it[1]] = 1; spread++; }
+        counts[it[1]] = (counts[it[1]] || 0) + 1;
+        if (counts[it[1]] > most) most = counts[it[1]];
+      });
+      if (spread > bestSpread) { bestSpread = spread; best = pick; }
+      /* Enough distinct answers, and no single answer covering a third. */
+      if (spread >= want && most <= Math.max(2, Math.ceil(n / 3))) return pick;
+    }
+    return best;
+  };
+
   MQ.Games.panic = function () {
     var board = U.pick(BOARDS);
-    var items = U.sample(board.items, Math.min(CELLS, board.items.length));
+    var items = MQ.Games.panicSample(board, CELLS);
     var pool = UI.pool();
     var right = 0, wrong = 0, filled = 0, ended = false;
     var seconds = Math.round(SECONDS * State.timeScale());
